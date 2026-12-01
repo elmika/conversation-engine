@@ -18,6 +18,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `sections/` itself is gitignored and only ever exists on the persistent volume, populated at runtime — never put a static, shared prompt template there. A file that's the same for every learner (a system prompt, even one used only for a background/end-of-session action) belongs in `prompts/`, seeded into the DB like every other prompt. Learned the hard way (2026-09-18): `sections/progress/progress-wrap-up.md` held the wrap-up instructions for post-session progress synthesis, but a fresh Fly volume never had it — `synthesise_progress()`'s best-effort error handling silently swallowed the resulting `FileNotFoundError`, and every learner's progress stayed frozen on its seeded placeholder forever. Fixed by moving it to `prompts/progress-wrap-up.md`.
 
+**Section files are current state, not history.** Each learner's `course`/`user`/`progress` file is overwritten by every later session and by a new setup. Anything shown for a *past* conversation must be saved with that conversation when it happens, never rebuilt from today's section files. Rebuilding made every past session show the latest outline. That was fixed on 2026-10-31 with per-conversation snapshots (`app/learning/summary_snapshot.py`). Follow the same pattern for any new per-session view.
+
 ## Commands
 
 > **No local Python or Node.js required** — everything runs in Docker.
@@ -120,6 +122,10 @@ running `make up` can get the uvicorn worker killed by the kernel. Uvicorn's `--
 and keeps port 8000 open, so nothing errors and nothing restarts. Fix: `docker compose restart api`.
 Avoid heavy Docker jobs while a `make smoke` run or a live comparison is using the stack. Confirmed
 2026-10-30, when it surfaced as a `make smoke` health-check timeout.
+The same pressure shows up as flaky frontend tests. Vitest cases time out at 15s in unrelated
+components (seen in `PromptDialog`, `ConversationList`) while other containers are busy. Before you
+debug a timeout in code you didn't touch, re-run `make test-frontend` with nothing else heavy running.
+Confirmed 2026-10-31.
 
 **Check for new models:** `make check-models` (`scripts/check_new_models.py`) diffs both
 providers' live model lists against `model_registry.py`/`pricing.py` and reports NEW (released
