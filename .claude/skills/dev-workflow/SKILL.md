@@ -1,0 +1,108 @@
+---
+name: dev-workflow
+description: "Commands for running, testing, linting, formatting, CI, locked dependencies, merging into main and environment setup in this Docker-only repo, plus how to diagnose a hung stack (OOM) or flaky frontend tests. Use when running tests, adding a dependency, changing CI, preparing a PR, or when the stack or tests behave strangely."
+---
+
+<!-- Moved verbatim from CLAUDE.md (issue #14). -->
+
+## Commands
+
+> **No local Python or Node.js required** — everything runs in Docker.
+
+A `Makefile` wraps the most common tasks — run `make help` to list them. The raw Docker commands are documented below for cases that need more control (e.g. running a single test file).
+
+**Start both services (hot-reload):**
+```bash
+make up
+# API  → http://localhost:8000
+# UI   → http://localhost:3000
+```
+
+Both `app/` and `prompts/` are volume-mounted and uvicorn runs with `--reload`, so backend changes take effect immediately without a rebuild. A rebuild (`make build`) is only needed when dependencies change (`pyproject.toml` + `uv.lock`) or the Dockerfile itself changes.
+
+**Backend tests:**
+```bash
+make test-backend
+# or, for a single file/test:
+docker build -t conversation-engine .
+docker run --rm conversation-engine python -m pytest tests/test_chat.py          # single file
+docker run --rm conversation-engine python -m pytest tests/test_chat.py::test_name  # single test
+```
+
+**Mocking after a refactor:** `unittest.mock.patch("module.function", ...)` binds at call time — it
+patches the name in whichever module's namespace actually calls it, not the module that originally
+imported/defined it. When logic is extracted into a helper (e.g. into `app/domain/` or `app/learning/`)
+and the caller starts going through that helper instead of calling the function directly, existing
+`patch("app.application.services.the_function", ...)` targets silently stop taking effect — repoint
+them at the helper's own module. This surfaced when extracting `render_instructions()`: tests patching
+`app.application.services.render_prompt` broke silently until repointed to
+`app.domain.prompt_template.render_prompt`.
+
+**Frontend tests:**
+```bash
+make test-frontend                                                                 # all tests
+make test-watch                                                                    # watch mode
+docker compose run --rm frontend pnpm test tests/lib/stream-parser.test.ts       # single file
+```
+
+**Add a frontend package:**
+```bash
+docker compose run --rm frontend pnpm add <package>
+docker compose run --rm frontend pnpm add -D <package>
+```
+
+**Backend lint:**
+```bash
+make lint
+make format
+```
+
+**CI:** `.github/workflows/ci.yml` (GitHub Actions) runs on every push. Backend: `ruff check`,
+`ruff format --check`, pytest. Frontend: `tsc --noEmit`, Vitest, `next build`. It runs Python/Node
+directly on the runner, not Docker, so keep its Python/Node/uv versions in sync with the Dockerfiles.
+Run `make format` before pushing: unformatted code fails CI.
+Branch protection requires checks by their exact job `name:` ("Backend (ruff + pytest)",
+"Frontend (typecheck + vitest + build)", "SonarCloud Code Analysis"). Renaming or splitting a CI job
+leaves the old required name unreported, so every PR waits forever, and admins aren't exempt. Update
+the required checks in the same change: `gh api -X PATCH repos/elmika/conversation-engine/branches/main/protection/required_status_checks`.
+
+**Dependencies are locked:** Python via `uv.lock` (uv; `[dependency-groups] dev` holds pytest/ruff),
+frontend via `frontend/pnpm-lock.yaml`. Docker and CI install with `uv sync --locked` /
+`pnpm install --frozen-lockfile --ignore-scripts` and fail on a stale lock, so a dependency change
+must commit the updated lockfile. To add a Python package without local uv, use the dev image
+(it ships uv): `docker run --rm -v "$PWD":/src -w /src conversation-engine uv add --no-sync <pkg>`,
+then `make build`. GitHub Actions are pinned to
+commit SHAs (tag in a trailing comment). SonarCloud flagged all three gaps (2026-10-30). Updates come
+from Dependabot (`.github/dependabot.yml`): weekly PRs for actions, uv and npm (minor + patch grouped, each major on its own), 14-day cooldown.
+Docker base images aren't covered. Bump those by hand, in sync with CI.
+
+**Merging into `main`:** `main` is protected on GitHub. It only changes through a PR whose Backend,
+Frontend and SonarCloud checks passed, the branch must be up to date with `main`, merges are merge commits
+only, and admins aren't exempt. A local `git merge` + `git push origin main` is rejected. Use
+`make merge BRANCH=<branch>`: it pushes, opens the PR, waits for CI, merges, and pulls `main`.
+**SonarCloud** (project `elmika_conversation-engine`, public, readable via its API without a token)
+analyzes every PR through SonarCloud's Automatic Analysis, configured on sonarcloud.io, not in
+this repo. Its quality gate (new code: A ratings, ≤3% duplication, hotspots reviewed) posts the
+required "SonarCloud Code Analysis" check. It only runs on PRs, not on branch pushes. A false
+positive is marked Safe/Accepted in the SonarCloud UI, with a reason, rather than worked around
+in code.
+`make hooks` (once per clone) installs `scripts/git-hooks/pre-push`, which blocks a direct push to
+`main` locally with the same pointer.
+
+**Production build (both images):**
+```bash
+make build
+```
+**A hung stack is often an OOM kill, not an app bug:** if `/healthz` accepts the connection but never
+answers and the API logs simply stop, check `docker inspect learning-platform-api-1 --format '{{.State.OOMKilled}}'`.
+Docker Desktop's VM is ~6 GB. Image builds or the full test suite in extra containers next to a
+running `make up` can get the uvicorn worker killed by the kernel. Uvicorn's `--reload` parent survives
+and keeps port 8000 open, so nothing errors and nothing restarts. Fix: `docker compose restart api`.
+Avoid heavy Docker jobs while a `make smoke` run or a live comparison is using the stack. Confirmed
+2026-10-30, when it surfaced as a `make smoke` health-check timeout.
+The same pressure shows up as flaky frontend tests. Vitest cases time out at 15s in unrelated
+components (seen in `PromptDialog`, `ConversationList`) while other containers are busy. Before you
+debug a timeout in code you didn't touch, re-run `make test-frontend` with nothing else heavy running.
+Confirmed 2026-10-31.
+
+**Environment:** Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Copy `frontend/.env.local.example` to `frontend/.env.local` (for local-only dev without Compose). Tests use `DATABASE_URL=sqlite:///:memory:` set in `tests/conftest.py`.
