@@ -18,6 +18,8 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
 
 ## Gates
 
+- **Factory-setup sprint:** training branches open their PR against `factory-setup`
+  (`gh pr create --base factory-setup`), never against `main`. Don't use `make merge`, which targets `main`.
 - `main` only changes through a PR (`make merge BRANCH=<branch>`). Never call a branch "ready to
   merge": report status and leave the merge decision to the user.
 - Run `make format` before pushing. CI fails on unformatted code.
