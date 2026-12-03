@@ -4,6 +4,7 @@
 - No commits on `main` (it only changes through a PR; see `make merge`).
 - A dependency manifest change must ship with its lockfile (CI installs --locked/--frozen-lockfile).
 - No `fly deploy` from a dirty tree (Fly builds from the working tree, not git).
+- Factory-setup sprint: `gh pr create` must target SPRINT_BASE; `make merge` (targets main) is off.
 """
 
 import json
@@ -13,6 +14,9 @@ import sys
 
 # Start of a command: line start, or after ; & | ( $( — not text inside a message or body.
 CMD = r"(?:^|[;&|(`]|\$\()\s*"
+
+# Factory-setup sprint: PRs target this branch, never main. Set to None when the sprint ends.
+SPRINT_BASE = "factory-setup"
 
 LOCKS = {"pyproject.toml": "uv.lock", "frontend/package.json": "frontend/pnpm-lock.yaml"}
 
@@ -64,5 +68,19 @@ if re.search(CMD + r"(fly|flyctl)\s+deploy\b", cmd, re.M):
             "`fly deploy` blocked: the working tree has uncommitted changes. Fly builds from the "
             "working tree, not git, so prod would run code git history doesn't show. Commit first."
         )
+
+if SPRINT_BASE:
+    if re.search(CMD + r"make\s+merge\b", cmd, re.M):
+        deny(
+            f"`make merge` blocked: it targets `main`. During the factory-setup sprint, open the "
+            f"PR with `gh pr create --base {SPRINT_BASE}`; merging is the user's call."
+        )
+    for m in re.finditer(CMD + r"gh\s+pr\s+create\b([^;&|\n]*)", cmd, re.M):
+        base = re.search(r"(?:--base|-B)[=\s]+(\S+)", m.group(1))
+        if not base or base.group(1).strip("'\"") != SPRINT_BASE:
+            deny(
+                f"PR blocked: during the factory-setup sprint, training branches target "
+                f"`{SPRINT_BASE}`. Add `--base {SPRINT_BASE}`."
+            )
 
 sys.exit(0)

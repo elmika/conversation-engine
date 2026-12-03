@@ -1,7 +1,11 @@
 #!/bin/sh
-# Refuse direct pushes to main. GitHub branch protection rejects them anyway (main only
-# changes through a PR whose CI passed); this just fails earlier, with the way forward.
 # Installed by `make hooks` (sets core.hooksPath to scripts/git-hooks).
+#
+# 1. Refuse direct pushes to main. GitHub branch protection rejects them anyway (main only
+#    changes through a PR whose CI passed); this just fails earlier, with the way forward.
+# 2. Run the same ruff checks as CI's Backend job, so a lint/format failure is caught before
+#    the push rather than minutes later on the PR. Uses uvx with the ruff version pinned in
+#    uv.lock, so it works without Docker. Skipped with a warning if uvx isn't installed.
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$remote_ref" = "refs/heads/main" ]; then
@@ -11,4 +15,16 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     exit 1
   fi
 done
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! command -v uvx >/dev/null 2>&1; then
+  echo "pre-push: uvx not found, skipping ruff (CI will still check). Install uv to enable." >&2
+  exit 0
+fi
+RUFF_VERSION=$(grep -A1 '^name = "ruff"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+RUFF="uvx --quiet ruff@${RUFF_VERSION:-latest}"
+if ! $RUFF check . || ! $RUFF format --check .; then
+  echo "pre-push: ruff failed (same checks as CI). Fix with: make format && make lint" >&2
+  exit 1
+fi
 exit 0

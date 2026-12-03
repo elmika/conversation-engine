@@ -18,11 +18,9 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
 
 ## Gates
 
-- **Factory-setup sprint:** training branches open their PR against `factory-setup`
-  (`gh pr create --base factory-setup`), never against `main`. Don't use `make merge`, which targets `main`.
-- `main` only changes through a PR (`make merge BRANCH=<branch>`). Never call a branch "ready to
-  merge": report status and leave the merge decision to the user.
-- Run `make format` before pushing. CI fails on unformatted code.
+- **Factory-setup sprint:** training branches PR into `factory-setup`
+  (`gh pr create --base factory-setup`). Outside the sprint, `main` changes only through a PR
+  (`make merge BRANCH=<branch>`). Report status and leave the merge decision to the user.
 - A user-facing change isn't done until the real flow has run against `make up`, not just the unit
   tests. Say what was exercised and what wasn't. Details are in the `verification-gate` skill.
 - **Updating `docs/features.md` is mandatory as the last step of any task that touches
@@ -30,9 +28,8 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
 - A backend API change also updates `docs/openapi.yml` and `docs/postman_collection.json`
   (`api-docs` skill).
 
-`.claude/hooks/` enforces the mechanical rules: no destructive git commands, no commits on `main`,
-no manifest without its lockfile, no `fly deploy` from a dirty tree, no hand-written `sections/`
-files, no upward layer imports, no smooth streaming scroll.
+Mechanical rules are hooks, tested in `tests/test_claude_hooks.py`: `.claude/hooks/` (PreToolUse)
+and `scripts/git-hooks/pre-push` (ruff, as CI runs it; install once with `make hooks`).
 
 ## Agent skills
 
