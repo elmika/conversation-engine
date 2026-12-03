@@ -1,0 +1,174 @@
+"""Regression tests for the Claude Code PreToolUse hooks in .claude/hooks/.
+
+A hook that crashes doesn't block anything, so a broken guard fails silently. These tests pin both
+directions: what each hook blocks, and the look-alikes it must let through (a commit message that
+merely mentions `git push`, an `app/api` import).
+
+Skipped where .claude/ isn't present (the Docker test image doesn't copy it); CI runs them.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+HOOKS = ROOT / ".claude" / "hooks"
+
+pytestmark = pytest.mark.skipif(not HOOKS.is_dir(), reason=".claude/hooks not in this checkout")
+
+FLY_DEPLOY = "fly" + " deploy"  # split so this file never trips the hook it tests
+
+
+def _run(script: str, payload: dict) -> subprocess.CompletedProcess:
+    cmd = [str(HOOKS / script)] if script.endswith(".sh") else [sys.executable, str(HOOKS / script)]
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)}
+    return subprocess.run(cmd, input=json.dumps(payload), capture_output=True, text=True, env=env)
+
+
+def _decision(proc: subprocess.CompletedProcess) -> str | None:
+    assert proc.returncode == 0, proc.stderr
+    if not proc.stdout.strip():
+        return None
+    return json.loads(proc.stdout)["hookSpecificOutput"].get("permissionDecision")
+
+
+# ── git guardrails ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="block-dangerous-git.sh needs jq")
+@pytest.mark.parametrize(
+    "command, blocked",
+    [
+        ("git reset --hard", True),
+        ("cd x && git reset HEAD~1 --hard", True),
+        ("git push", True),
+        ("git -C /r push origin b", True),
+        ("echo $(git push)", True),
+        ("ls\ngit push", True),
+        ("git clean -fd", True),
+        ("git clean -n", False),
+        ("git branch -D foo", True),
+        ("git branch -d foo", False),
+        ("git checkout -- .", True),
+        ("git restore .", True),
+        ("git restore src/a.py", False),
+        ("git status && git log", False),
+        ("git pushx", False),
+        ('git commit -m "never git push or reset --hard"', False),
+        ('gh issue create --body "run git push later"', False),
+        ('gh pr create --body "never `git push` here"', False),
+    ],
+)
+def test_git_guardrails(command, blocked):
+    proc = _run("block-dangerous-git.sh", {"tool_input": {"command": command}})
+    assert proc.returncode == (2 if blocked else 0), proc.stderr
+
+
+# ── guard_bash.py ────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A throwaway git repo on a feature branch with a clean tree."""
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q", "-b", "feature")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+    return tmp_path, git
+
+
+def _bash(repo_dir, command):
+    return _decision(
+        _run("guard_bash.py", {"cwd": str(repo_dir), "tool_input": {"command": command}})
+    )
+
+
+@pytest.mark.parametrize(
+    "command, decision",
+    [
+        ('git commit -m "x"', None),
+        ("git add pyproject.toml && git commit -m x", "deny"),
+        ("git add pyproject.toml uv.lock && git commit -m x", None),
+        ("git add frontend/package.json && git commit -m x", "deny"),
+        ("gh pr create --title t", "deny"),
+        ("gh pr create --base main --title t", "deny"),
+        ("gh pr create --base factory-setup --title t", None),
+        ("gh pr create -B factory-setup", None),
+        ("make merge BRANCH=x", "deny"),
+        ('git commit -m "use make merge later"', None),
+        ('git commit -m "`make merge` is blocked"', None),
+    ],
+)
+def test_guard_bash_on_feature_branch(repo, command, decision):
+    assert _bash(repo[0], command) == decision
+
+
+def test_guard_bash_blocks_commit_on_main(repo):
+    path, git = repo
+    git("switch", "-q", "-c", "main")
+    assert _bash(path, 'git commit -m "x"') == "deny"
+
+
+def test_guard_bash_deploy_needs_clean_tree(repo):
+    path, _ = repo
+    assert _bash(path, f"{FLY_DEPLOY} -a x") is None
+    assert _bash(path, f'git commit -m "{FLY_DEPLOY} later"') is None
+    (path / "dirty.txt").write_text("x")
+    assert _bash(path, f"{FLY_DEPLOY} -a x") == "deny"
+    assert _bash(path, "cd a && " + FLY_DEPLOY.replace("fly", "flyctl")) == "deny"
+
+
+# ── guard_edits.py ───────────────────────────────────────────────────────────
+
+
+def _edit(rel, **tool_input):
+    return _run("guard_edits.py", {"tool_input": {"file_path": str(ROOT / rel), **tool_input}})
+
+
+@pytest.mark.parametrize(
+    "rel, content, decision",
+    [
+        ("sections/user/a.md", "x", "deny"),
+        ("app/domain/x.py", "from app.learning.lesson_flow import y\n", "deny"),
+        ("app/infra/x.py", "import app.learning.lesson_flow\n", "deny"),
+        ("app/learning/x.py", "from app.domain.history import y\n", None),
+        ("app/api/x.py", "from app.learning.lesson_flow import y\n", None),
+        ("frontend/components/x.tsx", "el.scrollTo({ behavior: 'smooth' })", "deny"),
+        ("frontend/components/x.tsx", 'el.scrollTo({ behavior: "auto" })', None),
+        ("docs/x.md", "hi", None),
+    ],
+)
+def test_guard_edits_write(rel, content, decision):
+    assert _decision(_edit(rel, content=content)) == decision
+
+
+def test_guard_edits_edit_applies_to_existing_file():
+    proc = _edit(
+        "app/application/services.py",
+        old_string="import",
+        new_string="from app.api.schemas import Z\nimport",
+    )
+    assert _decision(proc) == "deny"
+
+
+def test_guard_edits_layer_check_is_live():
+    """The layer check imports tests/test_architecture.py; if that import breaks, the hook
+    silently allows everything. Guard against it here."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    import test_architecture as arch
+
+    for name in ("_file_layer", "_module_layer", "_app_imports", "ALLOWED"):
+        assert hasattr(arch, name), f"guard_edits.py depends on test_architecture.{name}"
+
+
+def test_guard_edits_prompt_model_change_adds_reminder():
+    proc = _edit("prompts/x.md", old_string="a", new_string="model: claude-x")
+    assert _decision(proc) is None
+    assert "ConsentScreen" in json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
