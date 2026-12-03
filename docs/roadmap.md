@@ -274,13 +274,20 @@ Marta's feedback, and true for every tester. Fixed by `ef89724e` (bottom nav rep
 below `md`), `e305f1aa` and `45d00d43` (mobile history cards and touch targets). **Still owed:** a full
 setup → outline → first-lesson run on a real phone, since nobody completed that path at the demo.
 
-### 9. Learners don't see how to go from the outline to the first lesson (priority: high) — 🔴 Open
+### 9. Learners don't see how to go from the outline to the first lesson (priority: high) — 🟡 Built 2026-10-30, needs a tester run
 
 Marta's feedback, confirmed in the logs: several testers reviewed or corrected the outline and then
 stopped. This is the direct reason nobody reached the teaching part. The "Let's start" button
 (item 6) exists but isn't found, and is probably below the fold or off-screen on mobile. Needs an
 obvious primary CTA after the outline is accepted, possibly with the tutor's message also telling the
 learner what to tap next.
+
+**Built (2026-10-30):** "Let's start" moved out of the header into a highlighted bar right above the
+message input ("Happy with this course outline? Start your first lesson, or reply below to change
+it."), shown once the outline exists. The tutor's message still doesn't point at the button: that's
+a deliberate prompt decision (`prompts/course-outline-proposal.md`), so the UI carries the next step
+alone. Checked in the browser 2026-10-30, works. Still to confirm: whether testers now find it
+without help.
 
 ### 10. Admin panel: group by user + DAU stats (priority: medium) — 🔴 Open
 
@@ -299,11 +306,15 @@ Redesign the learner UI so it focuses on a single task, the ongoing conversation
 general-purpose chat-app layout. Design first, not a direct build. Should be done with the
 learn-with-claude reference-experience work, not separately from it.
 
-### 13. Separate admin from learner identity (priority: medium) — 🔴 Open
+### 13. Separate admin from learner identity (priority: medium) — ✅ Shipped 2026-10-30
 
 Today the admin view sits inside the learner app and goes through a learner `user_id` route. The
 admin shouldn't need a learner id at all. Give admin its own entry point that doesn't depend on
 learner identity. Related residual gap: NavBar's admin tab visibility (see Not yet triaged).
+
+**Shipped (2026-10-30):** `/admin*` no longer mounts the learner nav, so it doesn't create a learner
+id or show Chat/History, and the learner app's Admin tab is gone (which also retires the tab-visibility
+gap below). Admin is reached at `/admin`, behind the same token gate. Admin user accounts: later, see #20.
 
 ### 14. Consent: people share personal things (priority: high) — 🟡 Gate shipped 2026-09-23
 
@@ -418,6 +429,70 @@ Actions minutes on standard hosted runners are free and unlimited. No new servic
 
 Keep the jobs runnable without Docker-in-Docker where possible: run Python/Node directly on the
 runner, with versions pinned to match the Dockerfiles, so CI stays fast.
+
+### 19. Onboarding: the learner waits for a greeting that's always the same (priority: medium, revisit) — 🔴 Open
+
+Spotted while testing item 9. A fresh setup chat makes a live gpt-4.1 call before the learner has
+typed anything ("the AI always opens", §1.4). The opening is effectively fixed text (welcome + "what's
+your name?"), yet the `runs` table shows 1–7.5 s before the first word, ~3 s today.
+
+Two directions, not decided:
+- **Small:** an `opening:` field in `prompts/user-profile-collection.md`, saved as the first assistant
+  message without an LLM call. Instant, and the four-turn flow after it is unchanged.
+- **Bigger question:** does this step need to be a chat at all? Name, role and session length are
+  form data. The prompt spends most of its rules forcing the model to behave like a form (exactly four
+  turns, one question each, never skip or merge), and `SETUP_FRAMING_TURNS = 4` couples the frontend,
+  `setup_flow.py` and the prompt. A hybrid (short form for the facts, then the chat starts from "what
+  do you want to learn, and why?") would remove the wait, the turn-count coupling and some extraction.
+  Caveat: the demo drop-off was after the outline (item 9), not during these questions, so the Q&A
+  isn't the measured problem. Decide together with item 17 (accounts) and the consent screen, since
+  all three are the learner's first minutes.
+
+**To explore: a hybrid onboarding** (UX sketch, 2026-10-30, not a decision):
+1. One short screen for the facts: first name (optional; collect less if we don't need it), role,
+   session length as buttons (15 / 30 / 60 min). Possibly folded into the consent screen, so the
+   learner meets one gate instead of two.
+2. Then the chat, opening on the goal: "Hi Marta. What would you like to get better at, and what's
+   it for?" This is where a tutor adds value over a text box: it asks back when the goal is vague,
+   and the outline gets better for it. The greeting can use the form data without an LLM call, so
+   the first model call happens only after the learner has typed something.
+3. Outline, refinement and "Let's start" stay as they are.
+
+Why it's worth it: no wait before the first input, no four-turn coupling, simpler extraction, easier
+on mobile. Why keep the chat at all: the product is a tutor you talk to, and the goal and outline
+refinement are naturally conversational. A form-only onboarding sets the wrong first impression.
+
+### 20. Full redesign: one design track for the learner app and admin (priority: high, needs design) — 🔴 Open
+
+Five open items reshape the same screens. Built one at a time, they'd redesign the learner's first
+minutes three times. Treat them as one track: design once, then build in slices.
+
+| Item | What it decides |
+|---|---|
+| #19 Onboarding | Hybrid: short form for the facts, chat from the goal on |
+| #17 Accounts | Optional login, claiming an open profile, where sign-in lives |
+| #12 Learner panel | One task on screen (the ongoing lesson), not a general chat-app layout |
+| #16 Journey | Objective, path and what to expect, visible throughout |
+| #13 Admin | A separate entity, outside the learner app |
+
+**Admin, decided 2026-10-30:** an admin is not a learner. Until #13 shipped, `/admin` ran inside the learner shell:
+NavBar minted a learner id on every page (`getOrCreateUserId()`), showed Chat and History tabs for it,
+and an Admin tab when a token is present. Admin becomes its own area with its own layout, no
+learner id and no learner tabs. The static token gate stays for now; tracking individual admin users
+comes later, with or after #17.
+
+**The track:**
+1. **Brief** (Claude drafts, you decide): who the learner is, the jobs per screen, the flows end to
+   end (first visit → onboarding → outline → lessons → coming back → claiming an account), the
+   constraints (streaming chat, mobile first, consent, no dead ends), and real content samples (an
+   actual outline, a lesson exchange, a session summary) so the design isn't built on lorem ipsum.
+2. **Prototype** in Lovable from a clean session fed only the brief, on mock data. Its stack
+   (React, Tailwind, shadcn/ui) matches ours, so components can be carried over. Its backend and
+   auth (Supabase) are not adopted: #17 is designed against this app.
+3. **Test the prototype** with 2–3 people before building anything, ideally demo testers.
+4. **Spec**: screens, states and components, mapped to what exists; backend changes listed.
+5. **Build in slices**, each through the normal gates: admin separation (independent, can go first),
+   onboarding, learner panel + journey, accounts.
 
 ---
 
@@ -626,7 +701,7 @@ runner, with versions pinned to match the Dockerfiles, so CI stays fast.
   anyone who can reach the API. Acceptable for the pilot's threat model (no sensitive data in
   prompt text today) but worth closing before this becomes a general-purpose multi-tenant
   product.
-- **NavBar's "Admin" tab visibility is presence-only, not live-revalidated** — accepted residual
+- ✅ *Moot since 2026-10-30: the Admin tab was removed (#13).* **NavBar's "Admin" tab visibility is presence-only, not live-revalidated** — accepted residual
   gap from Piece C2 (2026-09-16). It checks `getAdminToken()` presence in `sessionStorage`, not
   a real backend check, for performance/simplicity (a live check would mean an extra request on
   every page navigation for every learner). A stale/rotated token can show the tab briefly to
