@@ -18,9 +18,17 @@ LOCKS = {"pyproject.toml": "uv.lock", "frontend/package.json": "frontend/pnpm-lo
 
 
 def deny(reason: str) -> None:
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                             "permissionDecision": "deny",
-                                             "permissionDecisionReason": reason}}))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
+                }
+            }
+        )
+    )
     sys.exit(0)
 
 
@@ -35,20 +43,26 @@ cwd = data.get("cwd") or "."
 
 if re.search(CMD + r"git\b[^;&|\n]*\bcommit\b", cmd, re.M):
     if git(cwd, "rev-parse", "--abbrev-ref", "HEAD") == "main":
-        deny("Commit blocked: you are on `main`, which only changes through a PR. "
-             "Create a branch first (`git switch -c <branch>`).")
+        deny(
+            "Commit blocked: you are on `main`, which only changes through a PR. "
+            "Create a branch first (`git switch -c <branch>`)."
+        )
     # Files about to be committed: already staged, plus anything `git add`-ed in this same command.
     staged = set(git(cwd, "diff", "--cached", "--name-only").splitlines())
     for m in re.finditer(r"\bgit\s+add\s+([^;&|]+)", cmd):
         staged |= {t for t in m.group(1).split() if not t.startswith("-")}
     for manifest, lock in LOCKS.items():
         if manifest in staged and lock not in staged:
-            deny(f"Commit blocked: `{manifest}` is staged without `{lock}`. Docker and CI install "
-                 f"from the lockfile and fail on a stale one. Regenerate and stage `{lock}` too.")
+            deny(
+                f"Commit blocked: `{manifest}` is staged without `{lock}`. Docker and CI install "
+                f"from the lockfile and fail on a stale one. Regenerate and stage `{lock}` too."
+            )
 
 if re.search(CMD + r"(fly|flyctl)\s+deploy\b", cmd, re.M):
     if git(cwd, "status", "--porcelain"):
-        deny("`fly deploy` blocked: the working tree has uncommitted changes. Fly builds from the "
-             "working tree, not git, so prod would run code git history doesn't show. Commit first.")
+        deny(
+            "`fly deploy` blocked: the working tree has uncommitted changes. Fly builds from the "
+            "working tree, not git, so prod would run code git history doesn't show. Commit first."
+        )
 
 sys.exit(0)

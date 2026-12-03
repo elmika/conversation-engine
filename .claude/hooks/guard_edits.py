@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """PreToolUse(Edit|Write|MultiEdit) guard: the deterministic CLAUDE.md rules about file content.
 
-- `sections/` is runtime-only learner state (gitignored, lives on the volume): never write it by hand.
+- `sections/` is runtime-only learner state (gitignored, lives on the volume): never hand-write it.
 - Layer rule: a lower layer never imports a higher one. Reuses tests/test_architecture.py's own
   layer map, so the hook and the test can't drift apart.
 - Streaming scroll rule: never `behavior: "smooth"` in the frontend.
-- Changing a prompt's `model:` line may change the provider named on the consent screen (reminder only).
+- A prompt's `model:` change may change the provider named on the consent screen (reminder only).
 """
 
 import json
@@ -54,13 +54,20 @@ else:
         old, new = e.get("old_string", ""), e.get("new_string", "")
         added += new + "\n"
         if old:
-            new_text = new_text.replace(old, new) if e.get("replace_all") else new_text.replace(old, new, 1)
+            new_text = (
+                new_text.replace(old, new)
+                if e.get("replace_all")
+                else new_text.replace(old, new, 1)
+            )
 
 parts = rel.parts
 
 if parts and parts[0] == "sections":
-    out("deny", "`sections/` is runtime-only learner state (gitignored, populated on the volume). "
-                "A file that's the same for every learner belongs in `prompts/`, seeded into the DB.")
+    out(
+        "deny",
+        "`sections/` is runtime-only learner state (gitignored, populated on the volume). "
+        "A file that's the same for every learner belongs in `prompts/`, seeded into the DB.",
+    )
 
 if parts and parts[0] == "app" and path.suffix == ".py":
     sys.modules.setdefault("pytest", types.ModuleType("pytest"))  # the test module imports it
@@ -78,22 +85,35 @@ if parts and parts[0] == "app" and path.suffix == ".py":
                 imports = arch._app_imports(Path(f.name))
             finally:
                 os.unlink(f.name)
-            bad = [(n, m) for n, m in imports
-                   if (ml := arch._module_layer(m)) and ml not in arch.ALLOWED[layer]]
+            bad = [
+                (n, m)
+                for n, m in imports
+                if (ml := arch._module_layer(m)) and ml not in arch.ALLOWED[layer]
+            ]
             if bad:
                 lines = ", ".join(f"line {n}: {m}" for n, m in bad)
-                out("deny", f"Layer rule: {rel} is {layer} and may not import a higher layer ({lines}). "
-                            "Reach upward through a port in app/application/ports.py instead.")
+                out(
+                    "deny",
+                    f"Layer rule: {rel} is {layer} and may not import a higher layer ({lines}). "
+                    "Reach upward through a port in app/application/ports.py instead.",
+                )
 
 if parts and parts[0] == "frontend" and path.suffix in (".ts", ".tsx"):
     import re
+
     if re.search(r"""behavior\s*:\s*["']smooth["']""", added):
-        out("deny", 'Streaming scroll rule: use `behavior: "auto"`, never "smooth" — smooth animations '
-                    "restart on every chunk and fight the reader's scroll. See the frontend-conventions skill.")
+        out(
+            "deny",
+            'Streaming scroll rule: use `behavior: "auto"`, never "smooth" — smooth animations '
+            "restart on every chunk and fight the reader's scroll. "
+            "See the frontend-conventions skill.",
+        )
 
 if len(parts) == 2 and parts[0] == "prompts" and path.suffix == ".md" and "model:" in added:
-    out(context="Reminder: if this `model:` change moves the prompt to a provider not already named on "
-                "the consent screen, update the 'Your messages are sent to …' sentence in "
-                "frontend/components/ConsentScreen.tsx and docs/features.md in the same change.")
+    out(
+        context="Reminder: if this `model:` change moves the prompt to a provider not already "
+        "named on the consent screen, update the 'Your messages are sent to …' sentence in "
+        "frontend/components/ConsentScreen.tsx and docs/features.md in the same change."
+    )
 
 sys.exit(0)
