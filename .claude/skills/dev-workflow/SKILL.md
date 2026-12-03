@@ -60,7 +60,8 @@ make format
 **CI:** `.github/workflows/ci.yml` (GitHub Actions) runs on every push. Backend: `ruff check`,
 `ruff format --check`, pytest. Frontend: `tsc --noEmit`, Vitest, `next build`. It runs Python/Node
 directly on the runner, not Docker, so keep its Python/Node/uv versions in sync with the Dockerfiles.
-Run `make format` before pushing: unformatted code fails CI.
+The pre-push hook (below) runs these same ruff checks, so a lint/format failure stops the push
+rather than turning the PR red. Fix with `make format && make lint`.
 Branch protection requires checks by their exact job `name:` ("Backend (ruff + pytest)",
 "Frontend (typecheck + vitest + build)", "SonarCloud Code Analysis"). Renaming or splitting a CI job
 leaves the old required name unreported, so every PR waits forever, and admins aren't exempt. Update
@@ -80,6 +81,8 @@ Docker base images aren't covered. Bump those by hand, in sync with CI.
 Frontend and SonarCloud checks passed, the branch must be up to date with `main`, merges are merge commits
 only, and admins aren't exempt. A local `git merge` + `git push origin main` is rejected. Use
 `make merge BRANCH=<branch>`: it pushes, opens the PR, waits for CI, merges, and pulls `main`.
+During the factory-setup sprint, PRs go to `factory-setup` instead and `make merge` is hook-blocked.
+Claude can't push either (git guardrail): the user pushes, then Claude opens the PR with `gh pr create`.
 **SonarCloud** (project `elmika_conversation-engine`, public, readable via its API without a token)
 analyzes every PR through SonarCloud's Automatic Analysis, configured on sonarcloud.io, not in
 this repo. Its quality gate (new code: A ratings, ≤3% duplication, hotspots reviewed) posts the
@@ -87,7 +90,8 @@ required "SonarCloud Code Analysis" check. It only runs on PRs, not on branch pu
 positive is marked Safe/Accepted in the SonarCloud UI, with a reason, rather than worked around
 in code.
 `make hooks` (once per clone) installs `scripts/git-hooks/pre-push`, which blocks a direct push to
-`main` locally with the same pointer.
+`main` locally with the same pointer and runs CI's ruff checks via `uvx` (version pinned in `uv.lock`,
+no Docker needed).
 
 **Production build (both images):**
 ```bash

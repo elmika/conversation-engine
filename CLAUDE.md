@@ -29,7 +29,9 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
   (`api-docs` skill).
 
 Mechanical rules are hooks, tested in `tests/test_claude_hooks.py`: `.claude/hooks/` (PreToolUse)
-and `scripts/git-hooks/pre-push` (ruff, as CI runs it; install once with `make hooks`).
+and `scripts/git-hooks/pre-push` (ruff, as CI runs it; install once with `make hooks`). The
+PreToolUse hooks match text, not shell syntax: if a commit message or heredoc line trips one, pass
+the text through a file (`git commit -F <file>`).
 
 ## Agent skills
 

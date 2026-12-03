@@ -61,6 +61,7 @@ def _decision(proc: subprocess.CompletedProcess) -> str | None:
         ("git pushx", False),
         ('git commit -m "never git push or reset --hard"', False),
         ('gh issue create --body "run git push later"', False),
+        ('gh pr create --body "never `git push` here"', False),
     ],
 )
 def test_git_guardrails(command, blocked):
@@ -102,6 +103,7 @@ def _bash(repo_dir, command):
         ("gh pr create -B factory-setup", None),
         ("make merge BRANCH=x", "deny"),
         ('git commit -m "use make merge later"', None),
+        ('git commit -m "`make merge` is blocked"', None),
     ],
 )
 def test_guard_bash_on_feature_branch(repo, command, decision):

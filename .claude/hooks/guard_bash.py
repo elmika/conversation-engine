@@ -13,7 +13,9 @@ import subprocess
 import sys
 
 # Start of a command: line start, or after ; & | ( $( — not text inside a message or body.
-CMD = r"(?:^|[;&|(`]|\$\()\s*"
+# Backticks are deliberately not an anchor: they're Markdown code spans far more often than
+# command substitution in what an agent sends.
+CMD = r"(?:^|[;&|(]|\$\()\s*"
 
 # Factory-setup sprint: PRs target this branch, never main. Set to None when the sprint ends.
 SPRINT_BASE = "factory-setup"

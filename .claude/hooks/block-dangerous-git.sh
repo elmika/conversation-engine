@@ -7,7 +7,8 @@ INPUT=$(cat)
 COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command')
 
 S='[[:space:]]'
-GIT="(^|[;&|(\`]|\\\$\()$S*(sudo$S+)?git($S+-C$S+[^[:space:]]+)?$S+"
+# Backticks aren't an anchor: in agent commands they're Markdown code spans, not substitution.
+GIT="(^|[;&|(]|\\\$\()$S*(sudo$S+)?git($S+-C$S+[^[:space:]]+)?$S+"
 ARGS='([^;&|]*[[:space:]])?'
 END='([[:space:]);&|]|$)'
 
