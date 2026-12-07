@@ -3,7 +3,7 @@
 Moving or deleting a doc silently strands every pointer to it. This catches both
 forms: a `docs/<path>` mention anywhere in the scanned files, and a relative
 `[text](target.md)` link inside a Markdown file (resolved from that file).
-A target passes if git tracks it or deliberately ignores it (a private local doc).
+A target passes only if git tracks it, so local and CI results match.
 
 Stdlib only, so CI can run it without installing the project.
 Usage: python3 scripts/check_doc_refs.py
@@ -49,17 +49,12 @@ def _tracked() -> set[Path] | None:
 
 
 def _resolves(target: Path, tracked: set[Path] | None) -> bool:
-    """A target resolves if it's tracked, or deliberately gitignored (a private local doc).
-
-    Asking git rather than the filesystem gives the same answer locally and in CI:
-    an untracked file that merely exists on one machine still fails.
+    """A target resolves only if git tracks it: a file that exists on one machine but
+    isn't committed (including a gitignored private doc) is a broken link for everyone else.
     """
     if tracked is None:
         return target.exists()
-    if target in tracked:
-        return True
-    ignored = _git("check-ignore", "-q", str(target))
-    return ignored is not None and ignored.returncode == 0
+    return target in tracked
 
 
 def broken_refs() -> list[str]:

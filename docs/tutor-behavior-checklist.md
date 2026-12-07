@@ -6,7 +6,7 @@ Turn-shape checklist for the Socratic tutor (`prompts/course-session-core.md`,
 content judgment) — this file is the one that pins down *how a reply should
 read*, so a prompt or model change can be checked against a fixed bar instead
 of "does it feel right" each time. Written after the `course-session-core`
-rewrite (`docs/socratic-tutor-plan.md`); re-run whenever that prompt, the
+rewrite (2026-09-17); re-run whenever that prompt, the
 closure prompt, or the objective guard / closure-continuation logic changes.
 
 ## How to run this
@@ -23,7 +23,7 @@ YES/NO or a short verdict token) — feed the row's trigger + reply pair to a
 judge prompt asserting the "Expected" column, and fail the check on NO. None
 of these are automated yet; this table is the spec to automate against.
 
-## Quantitative bar (query in `docs/socratic-tutor-plan.md`)
+## Quantitative bar
 
 Run after any core-turn session:
 
@@ -84,8 +84,8 @@ GROUP BY r.prompt_slug, r.model;
 - **2026-09-17** — Step 1 rewrite of `course-session-core`, scenarios 1–8, live
   browser session (RAG/fintech course). All passed except guard-timing (row 9
   fired at the old fixed floor of 4 turns on a 15-minute session — expected
-  and fixed same day by the dynamic-min-turns change). See
-  `docs/socratic-tutor-plan.md` for the before/after word-count metric.
+  and fixed same day by the dynamic-min-turns change). The before/after word count used the query under
+  "Quantitative bar" above.
 - **2026-09-17** — Dynamic min-turns (row 9) and closure-continuation
   (rows 10–12) added; verified via `tests/test_objective_guard.py`,
   `tests/test_closure_orchestration.py`, `make smoke` (11/11), and one live

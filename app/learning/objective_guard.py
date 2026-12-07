@@ -15,7 +15,7 @@ OBJECTIVE_GUARD_MIN_TURNS = 4
 
 # Assumed wall-clock cost of one question-answer exchange (read the tutor's
 # turn, think, answer) with the short, question-led course-session-core
-# turns — see docs/socratic-tutor-plan.md. Used only to scale the guard's
+# turns. Used only to scale the guard's
 # min-turns floor to the session's planned length, not for real timing.
 MINUTES_PER_EXCHANGE = 2
 

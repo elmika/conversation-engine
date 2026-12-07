@@ -643,7 +643,7 @@ comes later, with or after #17.
 - Admin panel, conversation download, multi-user/user-switching, and "Start next session"
   continuation were not exercised in the 2026-08-03 smoke test — worth a follow-up pass.
 - `course-session-core` (the lesson's Core moment) interaction-quality regression —
-  **✅ Shipped 2026-09-17** (`docs/socratic-tutor-plan.md` Step 1): short ask→answer→
+  **✅ Shipped 2026-09-17**: short ask→answer→
   acknowledge-and-extend exchanges (avg 297→47 words/turn on gpt-4.1), plus a dynamic
   objective-guard min-turns and a softened, continuable closure
   (`app/learning/closure_continuation.py`). Live-dogfooded 2026-09-17, quality confirmed good
