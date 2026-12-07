@@ -34,7 +34,7 @@ prior decision's record but is no longer the applied preset.
 | `session-length-extraction` | `gpt-5.4-nano` | Single-token/number extraction guard | not re-tested since introduced |
 | `closure-continue-extraction` | `gpt-5.4-nano` | Single-token YES/NO guard (new 2026-09-17) | 2026-09-17 |
 | `framing-answer-check` | `gpt-5.4-nano` | Single-token YES/NO guard (new 2026-09-17) | 2026-09-17 |
-| `wrap_up_model` (progress synthesis, `sections/progress/progress-wrap-up.md`) | `gpt-5.6-luna` | The other generation worth paying for — **but not re-tested against sol; see rationale below** | 2026-08-07 |
+| `wrap_up_model` (Wrap-up, `prompts/progress-wrap-up.md`) | `gpt-5.6-luna` | The other generation worth paying for — **but not re-tested against sol; see rationale below** | 2026-08-07 |
 | `default_model` (fallback) | `gpt-4.1` | — | — |
 
 ---
