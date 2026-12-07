@@ -110,7 +110,7 @@ A **New conversation** button (pencil icon in the top bar, or `+` in the sidebar
 Conversations are automatically named after the first user message (truncated to 60 characters), or — for AI-opened course sessions — after the course title. The name appears in the sidebar and history table.
 
 ### 3.3 Rename conversation
-Conversations can be renamed inline. In the sidebar, clicking the pencil icon next to a conversation name opens an inline text field. In the history table, the same pencil icon is always visible. Pressing `Enter` commits, `Escape` cancels.
+Conversations can be renamed inline. In the sidebar, clicking the pencil icon next to a conversation name opens an inline text field. In the history table, the same pencil icon is always visible. Pressing `Enter` commits, `Escape` cancels. If the rename fails (e.g. the API is unreachable), the field stays open with the typed name so the learner can retry or cancel.
 
 ### 3.4 Delete conversation
 Any conversation can be deleted. A confirmation modal prevents accidental deletion. Deleting removes the conversation and all its messages permanently.
