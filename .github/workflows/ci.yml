@@ -45,6 +45,10 @@ jobs:
       - name: Ruff lint
         run: ruff check .
 
+      - name: Doc references
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python scripts/check_doc_refs.py
+
       - name: Ruff format
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ruff format --check .

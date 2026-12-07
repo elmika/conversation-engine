@@ -54,8 +54,9 @@ check-layers: ## Enforce architecture layer rules (no upward imports)
 	docker build -t $(IMAGE) . -q
 	docker run --rm $(IMAGE) python -m pytest tests/test_architecture.py -v
 
-lint: ## Run ruff linter on the working tree (mounts the repo into the image)
+lint: ## Run ruff + the doc-reference check on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff check .
+	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .
