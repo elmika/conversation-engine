@@ -31,8 +31,8 @@
 | Sections system (file-based content injection at render time) | `done` | user, course, progress sections |
 | Prompt CRUD | `done` | |
 | `user-profile-collection` (setup, framing only) | `done` | Narrowed to 4 framing questions on `gpt-4.1`; outline turn split out below (cost — see `docs/roadmap.md`) |
-| `course-outline-proposal` (setup, outline) | `done` | Split out onto `gpt-5.6-luna` (2026-08-07, was `gpt-5.4-pro`; see `docs/architecture-decisions.md` §5) — the one setup call judged worth paying for outline quality |
-| `course-session-init` / `course-session-core` / `course-session-closure` | `done` | Lesson decomposed into Introduction/Core/Closure moments per `docs/architecture-decisions.md` §3 (bites 3a–3d) |
+| `course-outline-proposal` (setup, outline) | `done` | Split out onto `gpt-5.6-luna` (2026-08-07, was `gpt-5.4-pro`; see `docs/model-decisions.md` Test 1) — the one setup call judged worth paying for outline quality |
+| `course-session-init` / `course-session-core` / `course-session-closure` | `done` | Lesson decomposed into Introduction/Core/Closure moments per ADR 0002 (`docs/adr/0002-code-owns-session-state.md`) (bites 3a–3d) |
 | `session-length-extraction` | `done` | Captures an in-chat "adjust today's length" override, consumed by the code-owned time-over check |
 | `lesson-objective-complete` guard | `done` | `app/learning/objective_guard.py`; latches `objective_met`; closure fires on this OR time-over |
 | Model registry | `done` | 14 OpenAI models; per-prompt model override |

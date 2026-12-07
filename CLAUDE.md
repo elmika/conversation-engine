@@ -3,9 +3,12 @@
 `.notes/` is gitignored and holds private architecture references. Read `.notes/architecture.md`
 at the start of any session involving architecture decisions.
 
+Domain terms are in `docs/GLOSSARY.md`: use them in specs, issues, code and UI copy. Decisions are in
+`docs/adr/`: read the relevant ADR before changing what it covers, and flag any conflict with it.
+
 ## Project
 
-Conversation Engine / SkillForge: a FastAPI + LLM (OpenAI, Anthropic) learning platform with a
+Learn with AI (repo `conversation-engine`, see ADR 0006): a FastAPI + LLM (OpenAI, Anthropic) learning platform with a
 Next.js frontend (`frontend/`, BFF proxy) and a hexagonal backend (`app/`). A lower layer never
 imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
 

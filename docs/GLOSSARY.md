@@ -1,0 +1,85 @@
+# Learn with AI
+
+A tutor that builds each learner a personalised course, then teaches it one session at a time.
+
+## People
+
+**Learner**:
+The person taking a course.
+_Avoid_: student, user (outside the generic chat engine)
+
+**Tutor**:
+The AI that teaches the learner during setup and sessions.
+_Avoid_: coach, assistant, the AI, teacher
+
+**Admin**:
+The person who runs the pilot and can see every learner's conversations and spend.
+_Avoid_: operator, superadmin
+
+## Course
+
+**Setup**:
+The onboarding conversation that produces a learner's Learner Profile and Course Outline. Its phases are Framing, then Outline Proposal.
+_Avoid_: profile collection
+
+**Framing**:
+The fixed set of questions in Setup about the learner's goal, background and session length.
+
+**Outline Proposal**:
+The phase of Setup where the tutor proposes a Course Outline and revises it until the learner accepts.
+
+**Learner Profile**:
+What the tutor knows about the learner from Framing: goal, background, preferred session length.
+_Avoid_: user profile
+
+**Course**:
+The single personalised course a learner follows.
+
+**Course Outline**:
+The written form of a Course: a title, a one-sentence goal and an ordered list of Modules.
+
+**Module**:
+One numbered unit of a Course Outline, with its own Module Objective. A module can take one or more sessions.
+_Avoid_: lesson
+
+**Module Objective**:
+What the learner should show in a session for that session to move to Closure. Meeting it ends the session, not the Module.
+_Avoid_: lesson objective
+
+**Current Module**:
+The Module the next session teaches, as set in Progress. It moves on only at Wrap-up.
+
+**Side Quest**:
+A topic outside the Course Outline that the learner asks for, tracked in Progress until done.
+
+## Session
+
+**Session**:
+One sitting of teaching, from its opening until the learner ends it.
+_Avoid_: lesson, course session
+
+**Session Length**:
+The minutes the learner plans for a session. Set in Framing, and changeable for today from inside a session.
+
+**Phase**:
+One of a session's three moments: Intro, Core, Closure.
+
+**Intro**:
+The opening phase of a session: where the learner is in the course, then a first question.
+
+**Core**:
+The teaching phase of a session.
+_Avoid_: teaching
+
+**Closure**:
+The last phase of a session: an invitation to wrap up, not a cutoff. It starts when time is over or the Module Objective is met, and the learner may keep going.
+
+**End Session**:
+The learner's deliberate act of finishing a session.
+
+**Wrap-up**:
+The update of the Progress document after a session ends.
+_Avoid_: closure, progress synthesis
+
+**Progress**:
+The document that records what the learner has covered and which Module is current.

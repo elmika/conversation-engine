@@ -112,7 +112,7 @@ PROFILES = [
     },
     # --- Round 2 (2026-08-07): wider topic spread — healthcare, small business, education,
     # creative/design, finance — deliberately outside the software-engineering cluster round 1
-    # leaned on, per docs/architecture-decisions.md §5.
+    # leaned on, per docs/model-decisions.md Test 1.
     {
         "label": "nurse-research-statistics",
         "answers": [
