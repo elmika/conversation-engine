@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Loader2, Pencil, Trash2 } from "lucide-react";
 import {
@@ -17,7 +17,7 @@ import {
 import { Pagination } from "@/components/Pagination";
 import { ConversationListItem } from "@/components/history/ConversationListItem";
 import { useConversationList } from "@/hooks/useConversationList";
-import { useRenameConversation } from "@/hooks/useRenameConversation";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { useDeleteConversation } from "@/hooks/useDeleteConversation";
 import { formatDate, truncateId } from "@/lib/utils";
 import type { ConversationSummary } from "@/lib/types";
@@ -36,36 +36,9 @@ function HistoryRow({
   striped: boolean;
 }) {
   const displayName = conversation.name || truncateId(conversation.id);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { mutateAsync: rename, isPending: isRenaming } = useRenameConversation(userId);
+  const { editing, draft, setDraft, inputRef, isRenaming, startEditing, commit, onKeyDown } =
+    useInlineRename(userId, conversation);
   const { mutateAsync: remove, isPending: isRemoving } = useDeleteConversation(userId);
-
-  function startEditing(e: React.MouseEvent) {
-    e.preventDefault();
-    setDraft(conversation.name || "");
-    setEditing(true);
-    setTimeout(() => inputRef.current?.select(), 0);
-  }
-
-  async function commit() {
-    const trimmed = draft.trim();
-    if (trimmed && trimmed !== conversation.name) {
-      try {
-        await rename({ id: conversation.id, name: trimmed });
-      } catch {
-        // Rename failed: keep the input open with the draft so the user can retry or press Escape.
-        return;
-      }
-    }
-    setEditing(false);
-  }
-
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") void commit();
-    if (e.key === "Escape") setEditing(false);
-  }
 
   return (
     <tr

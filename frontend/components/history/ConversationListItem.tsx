@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2, Pencil, Trash2 } from "lucide-react";
 import {
@@ -15,7 +14,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { cn, formatDate, truncateId } from "@/lib/utils";
-import { useRenameConversation } from "@/hooks/useRenameConversation";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { useDeleteConversation } from "@/hooks/useDeleteConversation";
 import type { ConversationSummary } from "@/lib/types";
 
@@ -33,37 +32,9 @@ export function ConversationListItem({
   showDelete = false,
 }: ConversationListItemProps) {
   const displayName = conversation.name || truncateId(conversation.id);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { mutateAsync: rename, isPending: isRenaming } = useRenameConversation(userId);
+  const { editing, draft, setDraft, inputRef, isRenaming, startEditing, commit, onKeyDown } =
+    useInlineRename(userId, conversation);
   const { mutateAsync: remove, isPending: isRemoving } = useDeleteConversation(userId);
-
-  function startEditing(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    setDraft(conversation.name || "");
-    setEditing(true);
-    setTimeout(() => inputRef.current?.select(), 0);
-  }
-
-  async function commit() {
-    const trimmed = draft.trim();
-    if (trimmed && trimmed !== conversation.name) {
-      try {
-        await rename({ id: conversation.id, name: trimmed });
-      } catch {
-        // Rename failed: keep the input open with the draft so the user can retry or press Escape.
-        return;
-      }
-    }
-    setEditing(false);
-  }
-
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") void commit();
-    if (e.key === "Escape") setEditing(false);
-  }
 
   const sharedClassName = cn(
     "group flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent",
