@@ -12,6 +12,20 @@ _Avoid_: student, user (outside the generic chat engine)
 The AI that teaches the learner during setup and sessions.
 _Avoid_: coach, assistant, the AI, teacher
 
+**Tutor Engine**:
+How a Course's Tutor is driven: Scripted or Agent. Fixed per Course and stored with it.
+
+**Scripted Tutor**:
+The Tutor Engine where code picks each Phase and the single-purpose prompt that drives it.
+_Avoid_: manual tutor, classic, v1
+
+**Agent Tutor**:
+The Tutor Engine where an agent harness runs learn-with-claude's teaching files.
+_Avoid_: v2, Claude tutor
+
+**Default Tutor Engine**:
+The Tutor Engine a learner's new Courses start with: Agent, unless the invite link they first arrived through preselects Scripted. The learner never chooses it.
+
 **Admin**:
 The person who runs the pilot and can see every learner's conversations and spend.
 _Avoid_: operator, superadmin
@@ -38,6 +52,9 @@ The single personalised course a learner follows.
 **Course Outline**:
 The written form of a Course: a title, a one-sentence goal and an ordered list of Modules.
 
+**Course State**:
+The small, engine-independent view of where a learner is in their Course: title, Modules, Current Module, completed Modules and next step. Every Tutor Engine exposes it.
+
 **Module**:
 One numbered unit of a Course Outline, with its own Module Objective. A module can take one or more sessions.
 _Avoid_: lesson
@@ -48,6 +65,10 @@ _Avoid_: lesson objective
 
 **Current Module**:
 The Module the next session teaches, as set in Progress. It moves on only at Wrap-up.
+
+**Course Completion**:
+The moment a learner finishes the last Module of their Course, marked by an inviting send-off from the Tutor.
+_Avoid_: course wrap-up, graduation
 
 **Side Quest**:
 A topic outside the Course Outline that the learner asks for, tracked in Progress until done.
