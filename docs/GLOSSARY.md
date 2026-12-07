@@ -52,6 +52,9 @@ The single personalised course a learner follows.
 **Course Outline**:
 The written form of a Course: a title, a one-sentence goal and an ordered list of Modules.
 
+**Course State**:
+The small, engine-independent view of where a learner is in their Course: title, Modules, Current Module, completed Modules and next step. Every Tutor Engine exposes it.
+
 **Module**:
 One numbered unit of a Course Outline, with its own Module Objective. A module can take one or more sessions.
 _Avoid_: lesson
