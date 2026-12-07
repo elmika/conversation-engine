@@ -44,3 +44,8 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Research records facts, never the choice.** When a research ticket compares options, also create the
+  grilling ticket that makes the choice, blocked by it. While charting, don't settle a decision that
+  depends on facts a research ticket will bring back (e.g. how an existing system is really used): make it
+  a ticket blocked by that research. On the first map (#30), a decision settled early was reversed
+  once the research read the real usage.
