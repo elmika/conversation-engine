@@ -52,13 +52,18 @@ function HistoryRow({
   async function commit() {
     const trimmed = draft.trim();
     if (trimmed && trimmed !== conversation.name) {
-      await rename({ id: conversation.id, name: trimmed });
+      try {
+        await rename({ id: conversation.id, name: trimmed });
+      } catch {
+        // Rename failed: keep the input open with the draft so the user can retry or press Escape.
+        return;
+      }
     }
     setEditing(false);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") commit();
+    if (e.key === "Enter") void commit();
     if (e.key === "Escape") setEditing(false);
   }
 
