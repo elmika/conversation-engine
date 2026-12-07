@@ -3,6 +3,8 @@
 Which model each task uses, why, and the test history behind each choice. Both OpenAI and
 Anthropic (Claude) are available providers as of 2026-09-29 — see "Claude as a second
 provider" below.
+Why each prompt pins its own model, and why a switch needs a recorded comparison:
+[ADR 0004](adr/0004-model-per-prompt-by-recorded-comparison.md).
 Complements `docs/prompts.md` "Model presets" (the mechanism — `config/model_presets/`,
 `scripts/apply_model_preset.py`) and `docs/roadmap.md` (open/in-progress items link back
 here once a comparison actually runs). This file is the durable record of *what we tried
@@ -40,7 +42,7 @@ prior decision's record but is no longer the applied preset.
 ## `wrap_up_model` — why it's still on luna, not sol (2026-09-17)
 
 `course-outline-proposal` and `wrap_up_model` were switched together from `gpt-5.4-pro` to
-`gpt-5.6-luna` on 2026-08-07 (same evaluation, [architecture-decisions.md §5](architecture-decisions.md)) —
+`gpt-5.6-luna` on 2026-08-07 (same evaluation, [Test 1](#test-1-2026-08-07--course-outline-proposal--wrap_up_model-gpt-54-pro-vs-gpt-56-luna)) —
 both were "the pro-tier calls worth paying for." That symmetry doesn't automatically carry
 over to the luna → sol question:
 
@@ -74,15 +76,58 @@ reason to suspect a quality problem — not speculatively, given the cost asymme
 
 ### Test 1 — 2026-08-07 — `course-outline-proposal` + `wrap_up_model`: `gpt-5.4-pro` vs `gpt-5.6-luna`
 
-**Method:** 8 fixed profiles (2 rounds — software-adjacent, then healthcare/small-business/
-education/creative/finance), `scripts/compare_outline_models.py`, quality judged by eye.
+**Method:** 8 fixed test profiles across two rounds, deliberately spanning both a software-adjacent
+cluster (round 1) and unrelated domains (round 2: healthcare, small business, education,
+creative/design, finance) to avoid tuning the comparison to one course shape. Quality judged by eye
+(module relevance, tailoring to stated goal/industry/session length, scannability) — this script
+makes no automated quality judgment, only records timing and the raw outputs.
 
-**Result:** Luna 12-24x faster (3.7-7.2s vs 52.5-129.1s wall time) with no quality regression on
-any profile — in 3 of 8 cases luna's outline was arguably *more* tailored (added a domain-specific
-or capstone module gpt-5.4-pro's outline lacked), never the reverse.
+**Results — round 1 (2026-08-07, software-adjacent):**
 
-**Decision: switched.** Both `course-outline-proposal.md` and `wrap_up_model` moved to
-`gpt-5.6-luna`. Full writeup: [architecture-decisions.md §5](architecture-decisions.md).
+| Profile | `gpt-5.4-pro` wall time | `gpt-5.6-luna` wall time | Quality (by eye) |
+|---|---|---|---|
+| backend-engineer-pandas | 79.7s | 3.7s | Parity; Luna added a fraud-specific module + capstone pro's outline lacked |
+| marketing-manager-sql | 129.1s | 7.2s | Near-parity; pro's KPI module slightly more concrete, Luna still on-target |
+| product-manager-llm-features | 90.2s | 5.0s | Parity; Luna added a spec-review-checklist module (fallback/privacy/observability) |
+
+**Results — round 2 (2026-08-07, wider spread):**
+
+| Profile | `gpt-5.4-pro` wall time | `gpt-5.6-luna` wall time | Quality (by eye) |
+|---|---|---|---|
+| nurse-research-statistics | 89.9s | 4.7s | Parity; both correctly scoped to critiquing papers + a beginner analysis, not a stats degree |
+| bakery-owner-spreadsheets | 52.5s | 3.8s | Parity; both anchored on margin-tracking for a non-technical owner in 10–15 min sessions |
+| teacher-python-classroom-tools | 119.7s | 6.7s | Parity; both built around chemistry-classroom tools (quiz gen, grade calc), not generic Python |
+| designer-frontend-dev | 55.6s | 4.0s | Parity; Luna added an accessibility/cross-browser polish module + capstone pro's outline lacked |
+| financial-analyst-vba-modeling | 92.7s | 3.8s | Parity; both correctly assumed Excel fluency and skipped straight to VBA/automation |
+
+**Findings:**
+- **Latency: not close.** Luna is 12–24x faster across all 8 profiles (3.7–7.2s vs. 52.5–129.1s
+  wall time) — consistent with the public TTFB numbers, and directly addresses item 1's original
+  complaint about the outline step's ~2-minute wait.
+- **Quality: held up on every profile, no regressions observed.** Across a mix of technical
+  (pandas, VBA, frontend) and non-technical (bakery owner, nurse, teacher) profiles and stated
+  session lengths from 10 to 60 minutes, Luna correctly anchored on the stated goal, industry, and
+  technical level every time. In 3 of 8 cases Luna's outline was arguably *more* tailored (added a
+  domain-specific or capstone module `gpt-5.4-pro`'s outline didn't include) — never the reverse.
+  No case of generic "AI 101" content, wrong technical level, or a missed stated goal from either
+  model.
+- **Sample size caveat:** 8 profiles is enough to rule out an obvious quality cliff, not a
+  large-scale eval — this was an "eyeball head-to-head," per the roadmap item's own framing, not a
+  scored benchmark.
+
+**Decision:** switched. `course-outline-proposal.md`'s `model:` field and `app/settings.py`'s
+`wrap_up_model` default are now `gpt-5.6-luna`. Along the way, found and fixed a 3-months-stale
+drift: `wrap_up_model`'s actual code default had been `gpt-5.4-mini`, not `gpt-5.4-pro`, since an
+unrelated commit (`53f59dc7`, "Fix hanging conversation closure") — `CLAUDE.md`/`.env.example`
+never caught up. Both now correctly document `gpt-5.6-luna`.
+
+**Verification:** full backend suite (248 passed); `make smoke` 11/11 (an initial failure
+reproduced identically on the pre-switch tree via `git stash`, confirming it's the pre-existing
+harness flake `docs/roadmap.md`'s "Testing harness gaps" note already flags, not a regression
+from this change); live end-to-end on the running stack — a real setup-outline generation and a
+real end-session progress synthesis, both correct and completing in single-digit seconds instead
+of 1–2 minutes. `docs/qa-test-suite.md`'s course-outline-compile latency band tightened from
+≤2min/≥5min to ≤10s/≥30s to match the new reality.
 
 ### Test 2 — 2026-09-17 — `course-outline-proposal`: `gpt-5.6-luna` vs `gpt-5.6-sol`
 

@@ -8,7 +8,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 - **`docs/GLOSSARY.md`**: the domain glossary (single-context repo).
 - **`docs/adr/`**: one file per new decision, numbered `0001-…`.
-- **Existing decision logs** (pre-date `docs/adr/`, still authoritative): `docs/architecture-decisions.md` (architecture) and `docs/model-decisions.md` (model choices). Read the entries that touch the area you're about to work in.
+- **`docs/model-decisions.md`**: which model each prompt uses and the comparisons behind it (the living log under ADR 0004).
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
 
@@ -19,8 +19,7 @@ docs/
 ├── GLOSSARY.md
 ├── adr/
 │   └── 0001-<decision>.md
-├── architecture-decisions.md   ← legacy decision log
-└── model-decisions.md          ← legacy model-choice log
+└── model-decisions.md          ← model-choice log
 ```
 
 ## Use the glossary's vocabulary

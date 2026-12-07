@@ -506,7 +506,7 @@ comes later, with or after #17.
   Mika wants to internalize this framework, not just file it — read it against something already
   half-known rather than cold, so do this the next time SkillForge's architecture is being
   consolidated or reviewed end-to-end: go component by component, note what exists
-  (`app/domain/model_registry.py`? the conversation/session layer? `docs/architecture-decisions.md`?),
+  (`app/domain/model_registry.py`? the conversation/session layer? `docs/adr/`?),
   what's missing, and what's implicit-but-undocumented. Not a redesign — a mapping exercise, to
   turn a passive read into a working audit.
 
@@ -711,7 +711,7 @@ comes later, with or after #17.
 
 ### Testing harness gaps (surfaced 2026-08-07)
 
-`docs/architecture-decisions.md` §4 splits prompt-behavior testing into B(i) recorded/golden
+ADR 0002 (`docs/adr/0002-code-owns-session-state.md`) splits prompt-behavior testing into B(i) recorded/golden
 replay and B(ii) live smoke harness. Only B(ii) is built, and it doesn't cover everything the
 strategy implies it should:
 
@@ -860,7 +860,7 @@ frontier-tier reasoning quality — unverified either way as of this writing.
 `scripts/compare_outline_models.py` ran a head-to-head across 8 profiles (3 software-adjacent +
 5 deliberately wider-spread: nurse, bakery owner, teacher, designer, financial analyst) — Luna
 was 12–24x faster on every profile with no observed quality regression (full results and the
-decision itself logged in `docs/architecture-decisions.md` §5, not duplicated here). Switched
+decision itself logged in `docs/model-decisions.md` Test 1, not duplicated here). Switched
 `prompts/course-outline-proposal.md`'s `model:` field and `app/settings.py`'s `wrap_up_model`
 default (which had silently drifted to `gpt-5.4-mini` since an unrelated commit 3 months ago —
 `CLAUDE.md`/`.env.example` were stale and now corrected too) to `gpt-5.6-luna`. Verified: full

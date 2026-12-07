@@ -26,7 +26,7 @@ Live head-to-head tool (needs `make up` + a real `OPENAI_API_KEY`, real cost) fo
 to switch a prompt's pinned model. Drives the real flow against the running stack, varying only
 `model_slug` on the turn under test, so the comparison sees exactly what a learner would — not a
 re-implementation of the prompt/template logic. Used for the `gpt-5.6-luna` vs. `gpt-5.4-pro`
-evaluation (`docs/architecture-decisions.md` §5); currently scoped to the setup/outline turn only.
+evaluation (`docs/model-decisions.md` Test 1); currently scoped to the setup/outline turn only.
 Expected to be extended to other flow stages (lesson core/closure) and, once a second `LLMPort`
 adapter exists, other providers — this will become routine as models keep shipping.
 

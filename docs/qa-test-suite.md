@@ -99,7 +99,7 @@ Two bands, depending on what the turn is doing:
 The course-outline compile used to be the one generation in the whole flow worth trading speed
 for quality (see `docs/roadmap.md` item 1) — while it ran on `gpt-5.4-pro` a 1–2 minute wait was
 acceptable *only* if the learner saw the dedicated indicator, not the bare chat typing indicator.
-Since the `gpt-5.6-luna` switch (`docs/architecture-decisions.md` §5) the outline turn normally
+Since the `gpt-5.6-luna` switch (`docs/model-decisions.md` Test 1) the outline turn normally
 completes in 4–7 seconds, so it's now much closer to an ordinary turn's budget — the indicator
 still fires (it's driven by prompt slug, not a timer), but a run regularly landing near the old
 2-minute band would itself be the regression to file. Every other step failing its threshold is a

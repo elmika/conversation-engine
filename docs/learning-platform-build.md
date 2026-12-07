@@ -1,7 +1,7 @@
 # Learning Platform — Current Build
 
 > As-built state of the learning-platform features on top of the conversation engine, current.
-> See `docs/architecture-decisions.md` §3–4 for the decisions this build implements, and
+> See ADRs 0002–0003 (`docs/adr/`) for the decisions this build implements, and
 > `docs/build-status.md` for prompt-by-prompt build status.
 
 ---
@@ -41,7 +41,7 @@ An ongoing session composed of **sub-sessions** — focused units with a defined
 
 **Guard mechanism (not built for setup):** after `min_turns`, fire a separate cheap LLM call with a yes/no prompt, e.g. "The user profile is complete when we have: name, role, technology background. Have all three been established? Answer only: yes or no." On "yes": async action fires silently, conversation transitions naturally.
 
-**Note:** the *separation principle* this implies (single-purpose state prompts; code owns deterministic state) **is already adopted for the lesson flow** — see `docs/architecture-decisions.md` §3. What's still deferred here is orchestration *depth*: automatically chaining multiple sub-sessions within setup. Session-level endings (end button, confirm button) stay UI-triggered regardless; the guard would only handle mid-session transitions.
+**Note:** the *separation principle* this implies (single-purpose state prompts; code owns deterministic state) **is already adopted for the lesson flow** — see ADR 0002 (`docs/adr/0002-code-owns-session-state.md`). What's still deferred here is orchestration *depth*: automatically chaining multiple sub-sessions within setup. Session-level endings (end button, confirm button) stay UI-triggered regardless; the guard would only handle mid-session transitions.
 
 **Adopt when** any of: (a) setup needs more than the current one-conversation interview; (b) course sessions need automatic explanation→exercise→feedback transitions beyond the current init/core/closure split.
 
@@ -62,7 +62,7 @@ At setup end: `user/<slug>.md` and `course/<slug>.md` are written.
 At session end: `progress/<slug>.md` is updated by `course-session-closure`.
 The active slug is passed at conversation start — currently via env var, needs to be runtime-selectable.
 
-**User slug:** generated from name at onboarding (e.g. "Alex" → `alex`). In practice the real identity mechanism is the anonymous UUID in `/u/{userId}/...` (see `docs/architecture-decisions.md` §2) — the slug is the profile filename, not a separate identity system.
+**User slug:** generated from name at onboarding (e.g. "Alex" → `alex`). In practice the real identity mechanism is the anonymous UUID in `/u/{userId}/...` (see ADR 0001 (`docs/adr/0001-learner-identity-is-a-url.md`)) — the slug is the profile filename, not a separate identity system.
 
 **No login for learners** — see §2 for why that's a deliberate choice, not a gap.
 
