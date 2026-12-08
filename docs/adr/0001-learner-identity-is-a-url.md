@@ -8,3 +8,5 @@ The Admin is gated differently: a static bearer token from an env var, checked b
 
 - Neither mechanism caps spend if the learner URL scheme is scraped or looped by a script. Usage ceilings are a separate, open problem.
 - A second admin role (one per tenant) is one more token mapped to a role string in the same dependency. The URLs don't change.
+
+Extended by [ADR 0008](0008-client-created-ids-and-idempotent-creation.md): every entity, not only the learner, gets a client-generated id.

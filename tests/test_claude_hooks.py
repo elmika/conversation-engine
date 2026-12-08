@@ -172,3 +172,14 @@ def test_guard_edits_prompt_model_change_adds_reminder():
     proc = _edit("prompts/x.md", old_string="a", new_string="model: claude-x")
     assert _decision(proc) is None
     assert "ConsentScreen" in json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+# ── git pre-push hook ────────────────────────────────────────────────────────
+
+
+def test_pre_push_runs_doc_ref_check_and_passes_on_this_tree():
+    """The pre-push hook runs the doc-reference check (as CI does) and passes on a clean tree."""
+    hook = ROOT / "scripts" / "git-hooks" / "pre-push"
+    proc = subprocess.run(["sh", str(hook)], input="", capture_output=True, text=True, cwd=ROOT)
+    assert proc.returncode == 0, proc.stderr
+    assert "Doc references OK." in proc.stdout
