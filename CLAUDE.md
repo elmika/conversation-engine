@@ -21,9 +21,10 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
 
 ## Gates
 
-- **Factory-setup sprint:** training branches PR into `factory-setup`
-  (`gh pr create --base factory-setup`). Outside the sprint, `main` changes only through a PR
-  (`make merge BRANCH=<branch>`). Report status and leave the merge decision to the user.
+- **Factory-setup sprint:** training branches PR into `factory-setup`. The user pushes and opens
+  the PR (a hook blocks `git push`): commit, and leave the PR body in a file. Outside the sprint,
+  `main` changes only through a PR (`make merge BRANCH=<branch>`). Report status and leave the
+  merge decision to the user.
 - A user-facing change isn't done until the real flow has run against `make up`, not just the unit
   tests. Say what was exercised and what wasn't. Details are in the `verification-gate` skill.
 - **Updating `docs/features.md` is mandatory as the last step of any task that touches
