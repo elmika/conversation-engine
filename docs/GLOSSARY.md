@@ -8,6 +8,13 @@ A tutor that builds each learner a personalised course, then teaches it one sess
 The person taking a course.
 _Avoid_: student, user (outside the generic chat engine)
 
+**User**:
+The generic chat engine's view of a person: the owner of Conversations and of Consents. A Learner is the same person, seen by the learning platform.
+_Avoid_: chatter, account
+
+**Consent**:
+A User's acceptance of one version of the consent screen. A User may give several, one per version they accept.
+
 **Tutor**:
 The AI that teaches the learner during setup and sessions.
 _Avoid_: coach, assistant, the AI, teacher
@@ -24,7 +31,7 @@ The Tutor Engine where an agent harness runs learn-with-claude's teaching files.
 _Avoid_: v2, Claude tutor
 
 **Default Tutor Engine**:
-The Tutor Engine a learner's new Courses start with: Agent, unless the invite link they first arrived through preselects Scripted. The learner never chooses it.
+The Tutor Engine a Learner's new Courses start with: the one their invite link preselects, otherwise the platform default (Agent). The learner never chooses it.
 
 **Admin**:
 The person who runs the pilot and can see every learner's conversations and spend.
