@@ -6,5 +6,5 @@ We chose one pattern for every entity so that retries and double taps are harmle
 
 ## Consequences
 
-- An id must stay unguessable: always a random UUID, never sequential or derived.
+- An id must stay unguessable: always a UUID version 4, from `crypto.randomUUID()`, never sequential, time-ordered (v7) or derived. The server rejects any other version.
 - Onboarding is three independent calls: create the User, record a Consent, create the Learner. The BFF chains them so the browser sees one step. A User without a Consent, or without a Learner, is a valid resting state that the next visit completes. Orphaned Users are accepted.
