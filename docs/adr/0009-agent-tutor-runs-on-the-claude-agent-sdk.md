@@ -6,7 +6,8 @@ The agent loop sits behind a port, in the same way as `LLMPort`. The port is gen
 
 ## Consequences
 
-- Spend is estimated, as it is for the Scripted Tutor: ceilings are checked before each learner turn, and a budget per turn caps how far one turn can overshoot. Ceilings guard against runaway use; they aren't hard limits.
+- Spend ceilings stay a Layer 1 rule for every call: before a call, past spend (recorded tokens priced by our own table) is checked against the ceilings, and nothing estimates the call ahead. For the Agent Tutor the call is a whole learner turn, which always runs to the end; a ceiling it crosses blocks the next turn. Every model call inside the turn is recorded like any other. Ceilings guard against runaway use; they aren't hard limits.
+- Each turn also has a safety net against bugs and abuse: its own budget setting, never above the session ceiling whatever it's set to, and a limit on agent steps. Hitting either ends the turn with a friendly line and logs an alert.
 - Isolating learners from each other and from the host is our job: the tools the agent may use, the directory it may touch, and the container.
 - Each live session is a subprocess of roughly 1 GiB RAM. The pilot caps concurrent Agent sessions (about 5), shows a friendly "busy" message past the cap, and logs an alert whenever the cap is reached.
 - The SDK runs Claude models only, so the Agent Tutor's model is chosen by a recorded comparison (ADR 0004) among Claude models.
