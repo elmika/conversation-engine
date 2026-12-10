@@ -30,6 +30,10 @@ _Avoid_: manual tutor, classic, v1
 The Tutor Engine where an agent harness runs learn-with-claude's teaching files.
 _Avoid_: v2, Claude tutor
 
+**Teaching Files**:
+learn-with-claude's instructions and commands that the Agent Tutor runs, the same for every Course.
+_Avoid_: prompts (those belong to the Scripted Tutor)
+
 **Default Tutor Engine**:
 The Tutor Engine a Learner's new Courses start with: the one their invite link preselects, otherwise the platform default (Agent). The learner never chooses it.
 
@@ -40,7 +44,7 @@ _Avoid_: operator, superadmin
 ## Course
 
 **Setup**:
-The onboarding conversation that produces a learner's Learner Profile and Course Outline. Its phases are Framing, then Outline Proposal.
+The onboarding conversation that produces a learner's Learner Profile and Course Outline. It is its own conversation, separate from the first Session. On the Scripted Tutor its phases are Framing, then Outline Proposal.
 _Avoid_: profile collection
 
 **Framing**:
@@ -50,7 +54,7 @@ The fixed set of questions in Setup about the learner's goal, background and ses
 The phase of Setup where the tutor proposes a Course Outline and revises it until the learner accepts.
 
 **Learner Profile**:
-What the tutor knows about the learner from Framing: goal, background, preferred session length.
+What the tutor knows about the learner from Setup: goal, background, preferred session length.
 _Avoid_: user profile
 
 **Course**:
@@ -60,7 +64,10 @@ The single personalised course a learner follows.
 The written form of a Course: a title, a one-sentence goal and an ordered list of Modules.
 
 **Course State**:
-The small, engine-independent view of where a learner is in their Course: title, Modules, Current Module, completed Modules and next step. Every Tutor Engine exposes it.
+The small, engine-independent view of where a learner is in their Course: title, Modules with their Module Objectives, Current Module, completed Modules and next step. Every Tutor Engine exposes it.
+
+**Workspace**:
+The files the Agent Tutor keeps for one Course: a copy of the Teaching Files it runs and the learner files it writes.
 
 **Module**:
 One numbered unit of a Course Outline, with its own Module Objective. A module can take one or more sessions.
@@ -74,8 +81,12 @@ _Avoid_: lesson objective
 The Module the next session teaches, as set in Progress. It moves on only at Wrap-up.
 
 **Course Completion**:
-The moment a learner finishes the last Module of their Course, marked by an inviting send-off from the Tutor.
+The moment a learner finishes the last Module of their Course, marked by the Send-off.
 _Avoid_: course wrap-up, graduation
+
+**Send-off**:
+The conversation after the last Session's Wrap-up, in which the Tutor looks back on the whole Course and sends the learner off. It is not a Session: it has no Session Length and never lapses.
+_Avoid_: closure conversation, graduation
 
 **Side Quest**:
 A topic outside the Course Outline that the learner asks for, tracked in Progress until done.
@@ -104,6 +115,10 @@ The last phase of a session: an invitation to wrap up, not a cutoff. It starts w
 
 **End Session**:
 The learner's deliberate act of finishing a session.
+
+**Lapsed Session**:
+A Session the learner left without ending it. Once its time is over and the learner has stayed silent for a while, it ends and is wrapped up anyway, and the learner is told why.
+_Avoid_: abandoned session, forced End Session
 
 **Wrap-up**:
 The update of the Progress document after a session ends.
