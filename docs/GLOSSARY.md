@@ -30,6 +30,10 @@ _Avoid_: manual tutor, classic, v1
 The Tutor Engine where an agent harness runs learn-with-claude's teaching files.
 _Avoid_: v2, Claude tutor
 
+**Teaching Files**:
+learn-with-claude's instructions and commands that the Agent Tutor runs, the same for every Course.
+_Avoid_: prompts (those belong to the Scripted Tutor)
+
 **Default Tutor Engine**:
 The Tutor Engine a Learner's new Courses start with: the one their invite link preselects, otherwise the platform default (Agent). The learner never chooses it.
 
@@ -61,6 +65,9 @@ The written form of a Course: a title, a one-sentence goal and an ordered list o
 
 **Course State**:
 The small, engine-independent view of where a learner is in their Course: title, Modules with their Module Objectives, Current Module, completed Modules and next step. Every Tutor Engine exposes it.
+
+**Workspace**:
+The files the Agent Tutor keeps for one Course: a copy of the Teaching Files it runs and the learner files it writes.
 
 **Module**:
 One numbered unit of a Course Outline, with its own Module Objective. A module can take one or more sessions.
@@ -104,6 +111,10 @@ The last phase of a session: an invitation to wrap up, not a cutoff. It starts w
 
 **End Session**:
 The learner's deliberate act of finishing a session.
+
+**Lapsed Session**:
+A Session the learner left without ending it. Once its time is over and the learner has stayed silent for a while, it ends and is wrapped up anyway, and the learner is told why.
+_Avoid_: abandoned session, forced End Session
 
 **Wrap-up**:
 The update of the Progress document after a session ends.
