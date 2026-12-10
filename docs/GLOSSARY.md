@@ -81,8 +81,12 @@ _Avoid_: lesson objective
 The Module the next session teaches, as set in Progress. It moves on only at Wrap-up.
 
 **Course Completion**:
-The moment a learner finishes the last Module of their Course, marked by an inviting send-off from the Tutor.
+The moment a learner finishes the last Module of their Course, marked by the Send-off.
 _Avoid_: course wrap-up, graduation
+
+**Send-off**:
+The conversation after the last Session's Wrap-up, in which the Tutor looks back on the whole Course and sends the learner off. It is not a Session: it has no Session Length and never lapses.
+_Avoid_: closure conversation, graduation
 
 **Side Quest**:
 A topic outside the Course Outline that the learner asks for, tracked in Progress until done.
