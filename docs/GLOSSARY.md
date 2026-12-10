@@ -44,7 +44,7 @@ _Avoid_: operator, superadmin
 ## Course
 
 **Setup**:
-The onboarding conversation that produces a learner's Learner Profile and Course Outline. Its phases are Framing, then Outline Proposal.
+The onboarding conversation that produces a learner's Learner Profile and Course Outline. It is its own conversation, separate from the first Session. On the Scripted Tutor its phases are Framing, then Outline Proposal.
 _Avoid_: profile collection
 
 **Framing**:
@@ -54,7 +54,7 @@ The fixed set of questions in Setup about the learner's goal, background and ses
 The phase of Setup where the tutor proposes a Course Outline and revises it until the learner accepts.
 
 **Learner Profile**:
-What the tutor knows about the learner from Framing: goal, background, preferred session length.
+What the tutor knows about the learner from Setup: goal, background, preferred session length.
 _Avoid_: user profile
 
 **Course**:
