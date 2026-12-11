@@ -83,6 +83,11 @@ only, and admins aren't exempt. A local `git merge` + `git push origin main` is 
 `make merge BRANCH=<branch>`: it pushes, opens the PR, waits for CI, merges, and pulls `main`.
 During the factory-setup sprint, PRs go to `factory-setup` instead and `make merge` is hook-blocked.
 Claude can't push either (git guardrail): the user pushes, then Claude opens the PR with `gh pr create`.
+`main` still moves during the sprint: Dependabot targets it (its config is read from `main` only), and fixes land
+there. Before applying anything built on `main`, such as a Dependabot PR, run `git log origin/factory-setup..origin/main`:
+if it lists commits, merge `origin/main` first. To apply a PR's commit, fetch it by SHA
+(`git fetch origin pull/<n>/head`, then cherry-pick the SHA). A named local branch can't be deleted afterwards
+(git guardrail).
 **SonarCloud** (project `elmika_conversation-engine`, public, readable via its API without a token)
 analyzes every PR through SonarCloud's Automatic Analysis, configured on sonarcloud.io, not in
 this repo. Its quality gate (new code: A ratings, ≤3% duplication, hotspots reviewed) posts the
