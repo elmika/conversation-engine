@@ -32,10 +32,14 @@ export function PromptCard({ prompt, onEdit, onDuplicate, onDelete }: PromptCard
   const isToggling = disableMutation.isPending || enableMutation.isPending;
 
   function handleCopy() {
-    navigator.clipboard.writeText(prompt.system_prompt).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(prompt.system_prompt).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      // Clipboard permission denied: leave the button as it was, with no "Copied" state.
+      () => {},
+    );
   }
 
   return (
