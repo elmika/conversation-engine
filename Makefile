@@ -56,7 +56,7 @@ check-layers: ## Enforce architecture layer rules (no upward imports)
 
 lint: ## Run ruff + the doc-reference check on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff check .
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py
+	git ls-files | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .

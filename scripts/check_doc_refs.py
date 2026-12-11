@@ -3,10 +3,12 @@
 Moving or deleting a doc silently strands every pointer to it. This catches both
 forms: a `docs/<path>` mention anywhere in the scanned files, and a relative
 `[text](target.md)` link inside a Markdown file (resolved from that file).
-A target passes only if git tracks it, so local and CI results match.
+A file is scanned, and a target passes, only if git tracks it, so local and CI results match.
 
 Stdlib only, so CI can run it without installing the project.
 Usage: python3 scripts/check_doc_refs.py
+       git ls-files | python scripts/check_doc_refs.py --tracked-stdin   (where git is missing,
+       e.g. the Docker image `make lint` uses: the host supplies the tracked list)
 """
 
 from __future__ import annotations
@@ -40,8 +42,10 @@ def _git(*args: str) -> subprocess.CompletedProcess[str] | None:
         return None
 
 
-def _tracked() -> set[Path] | None:
-    """Tracked files, or None when git isn't available (e.g. the Docker image)."""
+def _tracked(argv: list[str]) -> set[Path] | None:
+    """Tracked files: from stdin with --tracked-stdin, else from git, else None (no git)."""
+    if "--tracked-stdin" in argv:
+        return {ROOT / line for line in sys.stdin.read().splitlines() if line}
     result = _git("ls-files")
     if result is None or result.returncode != 0:
         return None
@@ -57,17 +61,17 @@ def _resolves(target: Path, tracked: set[Path] | None) -> bool:
     return target in tracked
 
 
-def broken_refs() -> list[str]:
+def broken_refs(tracked: set[Path] | None, root: Path = ROOT) -> list[str]:
+    """Broken references in the scanned files under root; tracked=None checks the disk instead."""
     problems: list[str] = []
-    tracked = _tracked()
-    globbed = {p for g in SCAN_GLOBS for p in ROOT.glob(g) if p.is_file()}
+    globbed = {p for g in SCAN_GLOBS for p in root.glob(g) if p.is_file()}
     # Scan tracked files only, so gitignored local notes are never checked.
     files = sorted(globbed if tracked is None else globbed & tracked)
     for path in files:
-        rel = path.relative_to(ROOT)
+        rel = path.relative_to(root)
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for match in DOCS_PATH.finditer(line):
-                if not _resolves(ROOT / match.group(0), tracked):
+                if not _resolves(root / match.group(0), tracked):
                     problems.append(f"{rel}:{lineno}: {match.group(0)} does not exist")
             if path.suffix == ".md":
                 for match in MD_LINK.finditer(line):
@@ -78,7 +82,10 @@ def broken_refs() -> list[str]:
 
 
 def main() -> int:
-    problems = broken_refs()
+    tracked = _tracked(sys.argv[1:])
+    if tracked is None:
+        print("git unavailable: checking every file on disk, gitignored ones included.")
+    problems = broken_refs(tracked)
     for p in problems:
         print(p)
     if problems:
