@@ -68,7 +68,7 @@ export function UserIdGate({
       }
     }
 
-    resolve();
+    void resolve();
     return () => {
       cancelled = true;
     };

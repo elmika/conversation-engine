@@ -45,7 +45,8 @@ export function AdminTokenGate({ children }: { children: React.ReactNode }) {
     if (!stored) {
       setReady(true);
     } else {
-      isTokenValid(stored).then((valid) => {
+      // isTokenValid never rejects: a network error resolves to false.
+      void isTokenValid(stored).then((valid) => {
         if (cancelled) return;
         if (!valid) clearAdminToken();
         setAuthorized(valid);

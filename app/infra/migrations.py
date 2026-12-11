@@ -1,4 +1,10 @@
-"""Lightweight startup migrations for SQLite (no Alembic)."""
+"""Lightweight startup migrations for SQLite (no Alembic).
+
+Only additive schema changes run here (new tables or columns), because they run on every start,
+unreviewed. A data migration that reinterprets existing rows (e.g. backfilling Learners and Courses,
+#49) is an explicit, human-triggered command that backs up the database first and refuses to run
+without the backup. Never add one to run_migrations().
+"""
 
 import logging
 
