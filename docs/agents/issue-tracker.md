@@ -41,10 +41,9 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
 - **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-  The agent's shell is zsh: an unquoted `$list` is **not** word-split, so `for e in $edges` runs
-  once with the whole string. Write the pairs inline (`for e in 46:47 48:47; do`) or use an array.
-  After adding edges, check every ticket's `issue_dependencies_summary.blocked_by` against the
-  intended graph.
+  `scripts/wayfinder.sh block <child> <blocker>...` adds edges (skipping existing ones), and
+  `scripts/wayfinder.sh graph <parent>` lists every sub-issue with its blockers: compare it with
+  the intended graph after publishing tickets.
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins, unless the map's Notes carry a `Next:` line naming the ticket to take first. `scripts/wayfinder.sh frontier <map>` runs this query.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far. `scripts/wayfinder.sh decide <map> <ticket> <resolution-file> "<gist>"` does all three.
