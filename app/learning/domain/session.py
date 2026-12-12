@@ -21,6 +21,13 @@ CONTINUE_EXTENSION_MINUTES = 10
 MIN_SESSION_MINUTES = 5
 MAX_SESSION_MINUTES = 180
 
+# Don't judge the Module Objective before the Session has had room to develop. This bounds cost
+# (no check on the first turns) and prevents an early Closure.
+OBJECTIVE_GUARD_MIN_TURNS = 4
+
+# Assumed time for one question and answer. Only scales the minimum above to the Session Length.
+MINUTES_PER_EXCHANGE = 2
+
 
 class Phase(str, Enum):
     """One of a Session's three moments."""
@@ -37,6 +44,17 @@ def is_time_over(
 ) -> bool:
     """True once the Session has entered its wind-down window."""
     return elapsed_minutes >= max(0, session_length_minutes - buffer_minutes)
+
+
+def objective_guard_min_turns(session_length_minutes: Optional[int]) -> int:
+    """Learner turns needed before the Module Objective may be checked.
+
+    Grows with the Session Length, so a 30-minute Session can't close as early as a 10-minute one.
+    There is no upper cap.
+    """
+    if not session_length_minutes:
+        return OBJECTIVE_GUARD_MIN_TURNS
+    return max(OBJECTIVE_GUARD_MIN_TURNS, session_length_minutes // MINUTES_PER_EXCHANGE)
 
 
 class Session:
@@ -63,6 +81,10 @@ class Session:
     @property
     def id(self) -> str:
         return self._id
+
+    @property
+    def started_at(self) -> Optional[datetime]:
+        return self._started_at
 
     @property
     def length_minutes(self) -> Optional[int]:
@@ -101,6 +123,24 @@ class Session:
         """
         if MIN_SESSION_MINUTES <= minutes <= MAX_SESSION_MINUTES:
             self._length_minutes = minutes
+
+    def may_check_objective(self, now: datetime, learner_turns: int) -> bool:
+        """Whether it is worth asking if the Module Objective is met.
+
+        Only in Core, since a Session already in Closure has nothing to gain, and only after
+        enough learner turns for its length.
+        """
+        return self.phase_at(now) is Phase.CORE and learner_turns >= objective_guard_min_turns(
+            self._length_minutes
+        )
+
+    def mark_objective_met(self) -> None:
+        """Record that the Module Objective is met, so the next turn is Closure.
+
+        Deliberately doesn't repeat `may_check_objective`: the answer takes time to arrive, and it
+        still counts if the Session's time runs out meanwhile.
+        """
+        self._objective_met = True
 
     def keep_going(self, now: datetime) -> None:
         """Take the Session out of Closure, back to Core, because the learner wants to go on.

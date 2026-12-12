@@ -146,6 +146,17 @@ def test_save_does_not_overwrite_a_field_changed_since_get(store):
     assert (stored.length_minutes, stored.objective_met) == (40, True)
 
 
+def test_marking_the_objective_met_keeps_a_length_changed_since_get(store):
+    store.add("s1", length=25)
+    session = store.sessions.get("s1")
+    store.change_length("s1", 40)
+    session.mark_objective_met()
+    store.sessions.save(session)
+
+    stored = store.sessions.get("s1")
+    assert (stored.length_minutes, stored.objective_met) == (40, True)
+
+
 def test_saving_an_unchanged_session_writes_nothing(store):
     store.add("s1", length=25)
     session = store.sessions.get("s1")

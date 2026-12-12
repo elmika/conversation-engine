@@ -3,6 +3,8 @@
 In-memory repo + fakes, no network.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -13,12 +15,9 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
+from app.learning.domain.session import OBJECTIVE_GUARD_MIN_TURNS, objective_guard_min_turns
 from app.learning.flow_orchestrator import LearningFlowOrchestrator
-from app.learning.objective_guard import (
-    OBJECTIVE_GUARD_MIN_TURNS,
-    objective_guard_min_turns,
-    parse_objective_result,
-)
+from app.learning.objective_guard import parse_objective_result
 
 TEST_USER = "test-user"
 CID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
@@ -201,3 +200,21 @@ def test_guard_fires_once_scaled_min_turns_reached_on_longer_session(uow_factory
     assert len(llm.calls) == 1
     with uow_factory() as uow:
         assert uow.repo.get_conversation(cid, TEST_USER)["objective_met"] is True
+
+
+def test_objective_met_still_counts_if_time_runs_out_during_the_model_call(
+    uow_factory, monkeypatch
+):
+    _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS)
+    now = [datetime.now(timezone.utc)]
+    monkeypatch.setattr(LearningFlowOrchestrator, "_now", staticmethod(lambda: now[0]))
+
+    class SlowLLM(RecordingLLM):
+        def complete(self, instructions, messages, model=None) -> LLMResult:
+            now[0] += timedelta(hours=1)  # well past the 8-minute session
+            return super().complete(instructions, messages, model)
+
+    llm = SlowLLM("YES")
+    _service(uow_factory, llm).after_turn(CID)
+    assert len(llm.calls) == 1
+    assert _objective_met(uow_factory) is True

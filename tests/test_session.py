@@ -96,6 +96,45 @@ class TestChangeLength:
         assert session.changed_fields == set()
 
 
+class TestMayCheckObjective:
+    def test_allowed_in_core_once_there_are_enough_learner_turns(self):
+        assert _session().may_check_objective(_at(10), learner_turns=12) is True
+
+    def test_refused_once_the_objective_is_met(self):
+        session = _session(objective_met=True)
+        assert session.may_check_objective(_at(10), learner_turns=12) is False
+
+    def test_refused_once_time_is_over(self):
+        # The Session closes on time anyway.
+        assert _session().may_check_objective(_at(22), learner_turns=12) is False
+
+    @pytest.mark.parametrize(
+        "length_minutes, turns_needed", [(5, 4), (8, 4), (10, 5), (25, 12), (30, 15), (60, 30)]
+    )
+    def test_a_longer_session_needs_more_learner_turns(self, length_minutes, turns_needed):
+        session = _session(length_minutes=length_minutes)
+        assert session.may_check_objective(_at(1), learner_turns=turns_needed - 1) is False
+        assert session.may_check_objective(_at(1), learner_turns=turns_needed) is True
+
+    def test_uses_a_length_changed_since_the_session_was_loaded(self):
+        session = _session(length_minutes=8)
+        session.change_length(60)
+        assert session.may_check_objective(_at(1), learner_turns=4) is False
+
+
+class TestMarkObjectiveMet:
+    def test_moves_the_session_to_closure(self):
+        session = _session()
+        session.mark_objective_met()
+        assert session.objective_met is True
+        assert session.phase_at(_at(1)) is Phase.CLOSURE
+
+    def test_changes_only_the_objective(self):
+        session = _session()
+        session.mark_objective_met()
+        assert session.changed_fields == {"objective_met"}
+
+
 class TestChangedFields:
     def test_nothing_changed_at_first(self):
         assert _session().changed_fields == set()

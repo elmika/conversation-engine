@@ -18,7 +18,7 @@ from app.learning.closure_continuation import mentions_continue_intent, parse_co
 from app.learning.domain.session import Phase
 from app.learning.framing_answer_check import parse_framing_answer_result
 from app.learning.lesson_flow import is_lesson_flow, resolve_phase_prompt
-from app.learning.objective_guard import objective_guard_min_turns, parse_objective_result
+from app.learning.objective_guard import parse_objective_result
 from app.learning.session_length import (
     mentions_duration,
     parse_extracted_minutes,
@@ -225,45 +225,33 @@ class LearningFlowOrchestrator:
         """Run the objective guard after a core turn; latch closure if the module is met.
 
         Best-effort and advisory, mirroring _update_session_length:
-          1. skip non-lesson conversations and ones already latched;
-          2. skip while still early (< objective_guard_min_turns(session_len)) — no premature close;
-          3. skip if the session's time is already up (closure fires on time anyway);
-          4. cheap-model guard over course + progress + recent transcript → YES/NO;
-          5. on YES, latch objective_met so the next turn resolves to CLOSURE.
+          1. skip non-lesson conversations;
+          2. skip if the Session says it isn't time to check (Session.may_check_objective);
+          3. cheap-model guard over course + progress + recent transcript → YES/NO;
+          4. on YES, mark the objective met so the next turn resolves to CLOSURE.
         Never raises — a failure leaves the objective treated as not yet met.
         """
         try:
-            with self._uow_factory() as uow:
-                conv = uow.repo.get_conversation(conversation_id, self._user_id)
-                if (
-                    not conv
-                    or conv.get("session_length_minutes") is None
-                    or conv.get("objective_met")
-                ):
-                    return
-                created_at = uow.repo.get_conversation_created_at(conversation_id)
-                messages = uow.repo.get_messages(conversation_id, self._user_id)
-
-            session_len = conv.get("session_length_minutes")
-            if session_from_record(conv, created_at).is_time_over(self._now()):
-                return  # already closing on time — don't spend the guard call
-            min_turns = objective_guard_min_turns(session_len)
-            if sum(1 for m in messages if m["role"] == "user") < min_turns:
+            session = self._sessions.get(conversation_id)
+            if session is None:
+                return  # not a lesson session — no objective to check
+            messages = self._messages(conversation_id)
+            learner_turns = sum(1 for m in messages if m["role"] == "user")
+            if not session.may_check_objective(self._now(), learner_turns):
                 return
 
             record = self._prompt_repo.get_prompt("lesson-objective-complete")
             if record is None:
                 return
             instructions = render_instructions(
-                record["system_prompt"], self._slot_resolver.resolve, created_at
+                record["system_prompt"], self._slot_resolver.resolve, session.started_at
             )
             result = self._llm.complete(instructions, messages[-12:], model=record.get("model"))
             if not parse_objective_result(result["text"]):
                 return
 
-            with self._uow_factory() as uow:
-                uow.repo.set_objective_met(conversation_id, self._user_id)
-                uow.commit()
+            session.mark_objective_met()
+            self._sessions.save(session)
             logger.info("Objective met for %s — next turn will close", conversation_id)
         except Exception:
             logger.exception("Objective guard failed; treating objective as not met")
