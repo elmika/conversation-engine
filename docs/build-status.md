@@ -34,7 +34,7 @@
 | `course-outline-proposal` (setup, outline) | `done` | Split out onto `gpt-5.6-luna` (2026-08-07, was `gpt-5.4-pro`; see `docs/model-decisions.md` Test 1) — the one setup call judged worth paying for outline quality |
 | `course-session-init` / `course-session-core` / `course-session-closure` | `done` | Lesson decomposed into Introduction/Core/Closure moments per ADR 0002 (`docs/adr/0002-code-owns-session-state.md`) (bites 3a–3d) |
 | `session-length-extraction` | `done` | Captures an in-chat "adjust today's length" override, consumed by the code-owned time-over check |
-| `lesson-objective-complete` guard | `done` | `app/learning/objective_guard.py`; latches `objective_met`; closure fires on this OR time-over |
+| `lesson-objective-complete` guard | `done` | `app/learning/objective_guard.py` reads the verdict, `app/learning/domain/session.py` decides when it runs; latches `objective_met`; closure fires on this OR time-over |
 | Model registry | `done` | 14 OpenAI models; per-prompt model override |
 | Claude API integration | `partial` | Built on `add-claude` branch — needs validation + merge |
 | SQLite persistence via SQLAlchemy | `done` | Sync, offloaded to thread |

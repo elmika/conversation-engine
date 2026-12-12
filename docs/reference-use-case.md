@@ -53,18 +53,16 @@ self._sessions.save(session)
   and another to save.
 - **Already inside an open unit of work?** Don't call the repository. Build the Session from the
   record you hold with `session_from_record`, as `resolve_effective_prompt` does.
+- **A rule that isn't about a Session stays out of `Session`.** Framing belongs to Setup, so its rule
+  is a pure function in `app/learning/domain/framing.py`. Setup has no repository: the orchestrator
+  reads and writes its turn count through the `UnitOfWork`.
 
 ## Tests, one kind per file
 
 | What | File |
 |---|---|
-| The rule, with no fakes | `tests/test_session.py` |
+| The rule, with no fakes | `tests/test_session.py`, `tests/test_framing.py` |
 | The repository, same suite for each adapter | `tests/test_session_repository.py` |
 | The orchestration, with a fake LLM | `tests/test_closure_orchestration.py` |
 | A failing check doesn't stop the others | `tests/test_after_turn_isolation.py` |
 | The whole sequence, through the streaming route | `tests/test_after_turn_sequence.py` |
-
-## Not in this shape yet
-
-The length, objective and Framing checks in `flow_orchestrator.py` still hold their own rules and
-write through the `UnitOfWork` directly. Copy the keep-going check, not those.
