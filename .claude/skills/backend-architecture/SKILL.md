@@ -28,6 +28,7 @@ app/
 │   ├── entities.py    # Domain entities
 │   └── value_objects.py    # ConversationId, PromptSlug
 ├── learning/           # Learning-platform logic — Layer 2 (see "Layer model" below)
+│   ├── domain/        # Pure learning rules, importing only app/domain/
 │   ├── flow_orchestrator.py  # LearningFlowOrchestrator: the LearningFlowPort adapter
 │   ├── setup_flow.py / lesson_flow.py   # phase → prompt-slug mapping (pure)
 │   ├── objective_guard.py / session_length.py  # guard parsing, timing (pure)
@@ -61,9 +62,13 @@ knows what a "lesson" is:
 - **L1a** — pure, no I/O: `app/domain/`, `app/application/ports.py`, `app/application/use_cases.py`.
 - **L1b** — touches infra (DB, LLM calls) but is still generic: `app/application/services.py`, `app/infra/`.
 
-**The rule:** a lower layer never imports from a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API). Enforced by
-`tests/test_architecture.py` (static import-graph check) + `make check-layers`, which also runs
-automatically via a `PostToolUse` hook on every edit under `app/`.
+**The rules**, enforced by import-linter contracts in `pyproject.toml` (`make check-layers`, a CI
+step, and the `guard_edits.py` hook before each edit under `app/`):
+- A lower layer never imports from a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
+- `app/domain/` and `app/learning/domain/` import no framework and do no IO.
+- `app/learning/domain/` imports only `app/domain/`.
+- Every file under `app/` sits in a known folder, and every folder has an `__init__.py`
+  (import-linter silently skips one without).
 
 **How L1b reaches L2 without importing it:** through a port, same pattern as `LLMPort`/`ConversationRepo`.
 `LearningFlowPort` (`app/application/ports.py`, L1a) declares the seam; `LearningFlowOrchestrator`

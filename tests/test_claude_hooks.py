@@ -140,6 +140,9 @@ def _edit(rel, **tool_input):
         ("app/infra/x.py", "import app.learning.lesson_flow\n", "deny"),
         ("app/learning/x.py", "from app.domain.history import y\n", None),
         ("app/api/x.py", "from app.learning.lesson_flow import y\n", None),
+        ("app/domain/x.py", "from fastapi import HTTPException\n", "deny"),
+        ("app/learning/domain/x.py", "from app.learning.flow_orchestrator import y\n", "deny"),
+        ("app/learning/domain/x.py", "from app.domain.history import y\n", None),
         ("frontend/components/x.tsx", "el.scrollTo({ behavior: 'smooth' })", "deny"),
         ("frontend/components/x.tsx", 'el.scrollTo({ behavior: "auto" })', None),
         ("docs/x.md", "hi", None),
@@ -158,14 +161,35 @@ def test_guard_edits_edit_applies_to_existing_file():
     assert _decision(proc) == "deny"
 
 
-def test_guard_edits_layer_check_is_live():
-    """The layer check imports tests/test_architecture.py; if that import breaks, the hook
-    silently allows everything. Guard against it here."""
-    sys.path.insert(0, str(ROOT / "tests"))
-    import test_architecture as arch
+def test_guard_edits_denied_import_says_how_to_fix_it():
+    proc = _edit("app/learning/domain/x.py", content="import app.application.ports\n")
+    assert _decision(proc) == "deny"
+    reason = json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "line 1: app.application.ports" in reason
+    assert "Layer model" in reason
+    assert "How to fix [learning-domain]" in reason
 
-    for name in ("_file_layer", "_module_layer", "_app_imports", "ALLOWED"):
-        assert hasattr(arch, name), f"guard_edits.py depends on test_architecture.{name}"
+
+@pytest.mark.parametrize(
+    "check_layers",
+    [
+        "raise ImportError('broken')\n",
+        "load_contracts = lambda root: []\n"
+        "def bad_imports(*args):\n"
+        "    raise ValueError('broken')\n",
+    ],
+    ids=["fails to load", "crashes while checking"],
+)
+def test_guard_edits_says_when_the_layer_check_did_not_run(tmp_path, monkeypatch, check_layers):
+    """A hook that crashes blocks nothing, so a broken check must at least say so."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "check_layers.py").write_text(check_layers)
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    proc = _edit("app/domain/x.py", content="import app.infra.logging\n")
+    assert _decision(proc) is None
+    context = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "The layer check didn't run" in context
+    assert "broken" in context
 
 
 def test_guard_edits_prompt_model_change_adds_reminder():
