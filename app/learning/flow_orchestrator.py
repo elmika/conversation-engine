@@ -15,6 +15,7 @@ from typing import Optional
 from app.application.ports import LLMPort, PromptRepo, SlotResolver, UnitOfWork
 from app.domain.prompt_template import render_instructions
 from app.learning.closure_continuation import mentions_continue_intent, parse_continue_result
+from app.learning.domain.framing import framing_turns_required_after
 from app.learning.domain.session import Phase
 from app.learning.framing_answer_check import parse_framing_answer_result
 from app.learning.lesson_flow import is_lesson_flow, resolve_phase_prompt
@@ -111,10 +112,12 @@ class LearningFlowOrchestrator:
                         "Threshold-turn framing-answer check failed; treating reply as answered"
                     )
                     answered = True
-                if not answered:
+                new_required = framing_turns_required_after(
+                    total_user_turns, framing_required, answered=answered
+                )
+                if new_required != framing_required:
                     conversation_id = (conv_meta or {}).get("id")
                     if conversation_id:
-                        new_required = framing_required + 1
                         if uow is not None:
                             # Reuse the caller's already-open transaction — opening a
                             # second one here (self._uow_factory()) nests a BEGIN on
@@ -321,8 +324,7 @@ class LearningFlowOrchestrator:
              correct once OUTLINE has already fired for this conversation;
           3. cheap-model check over the pending question + the learner's reply
              → YES (answered) / NO (wasn't an answer);
-          4. on NO, bump framing_turns_required by 1, so the flow needs one
-             more real framing turn before it can advance to OUTLINE.
+          4. store what the Framing rule makes of it (domain/framing.py).
         Never raises — a failure leaves the framing turn count unchanged.
         """
         try:
@@ -341,10 +343,13 @@ class LearningFlowOrchestrator:
                 return  # already at/past the outline phase — too late to correct here
 
             question, answer = self._last_exchange(messages)
-            if not answer or self._reply_answered_pending_question(question, answer):
+            answered = not answer or self._reply_answered_pending_question(question, answer)
+            new_required = framing_turns_required_after(
+                total_user_turns, required, answered=answered
+            )
+            if new_required == required:
                 return  # answered normally — nothing to correct
 
-            new_required = required + 1
             with self._uow_factory() as uow:
                 uow.repo.set_framing_turns_required(conversation_id, self._user_id, new_required)
                 uow.commit()
