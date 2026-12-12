@@ -80,6 +80,6 @@ def setup_phase_for_turn(
     (their next reply then lands on the wrong slot and the flow can advance
     to OUTLINE having silently skipped a framing question, e.g. session
     length). app.learning.framing_answer_check bumps this per-conversation
-    when that happens — see LearningFlowOrchestrator.maybe_extend_framing_turns.
+    when that happens — see LearningFlowOrchestrator._extend_framing_turns.
     """
     return SetupPhase.OUTLINE if total_user_turns >= framing_turns_required else SetupPhase.FRAMING

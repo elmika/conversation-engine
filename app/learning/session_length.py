@@ -1,13 +1,10 @@
-"""Parse the learner's session length and decide when a session is winding down.
+"""Parse the learner's session length, from their profile or an in-chat request.
 
 Session length is captured by the setup extractor under a `## Session length`
 heading as "<number> <unit>" (e.g. "15 minutes", "1 hour") or "Not specified"
 (see prompts/user-profile-extraction.md). This module turns that convention into
-a number of minutes and a deterministic time-over flag.
-
-Lesson timing is code-owned state — never inferred by the model (see
-.notes/product-design.md "Lesson prompt architecture"). This module is pure
-Layer A: no I/O, fully unit-testable.
+a number of minutes. When time is over is the Session's own rule: see
+app/learning/domain/session.py. This module is pure: no I/O, fully unit-testable.
 """
 
 from __future__ import annotations
@@ -15,7 +12,6 @@ from __future__ import annotations
 import re
 
 DEFAULT_SESSION_MINUTES = 25  # design default when the learner didn't specify
-WIND_DOWN_BUFFER_MINUTES = 3  # enter the closure/wind-down window this early
 
 # Sane bounds for an in-chat session-length change. Anything outside is treated
 # as nonsense ("11 years") and ignored — the stored length is left unchanged.
@@ -96,16 +92,3 @@ def parse_extracted_minutes(
     except ValueError:
         return None
     return minutes if low <= minutes <= high else None
-
-
-def is_time_over(
-    elapsed_minutes: float,
-    session_length_minutes: int,
-    buffer_minutes: int = WIND_DOWN_BUFFER_MINUTES,
-) -> bool:
-    """True once the session has entered its wind-down window.
-
-    The window opens `buffer_minutes` before the configured length so the tutor
-    can wrap up gracefully rather than cut off at the hard limit.
-    """
-    return elapsed_minutes >= max(0, session_length_minutes - buffer_minutes)

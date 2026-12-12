@@ -14,24 +14,20 @@ from typing import Optional
 
 from app.application.ports import LLMPort, PromptRepo, SlotResolver, UnitOfWork
 from app.domain.prompt_template import render_instructions
-from app.learning.closure_continuation import (
-    CONTINUE_EXTENSION_MINUTES,
-    mentions_continue_intent,
-    parse_continue_result,
-)
+from app.learning.closure_continuation import mentions_continue_intent, parse_continue_result
+from app.learning.domain.session import Phase
 from app.learning.framing_answer_check import parse_framing_answer_result
-from app.learning.lesson_flow import (
-    LessonPhase,
-    is_lesson_flow,
-    phase_for_turn,
-    resolve_phase_prompt,
-)
+from app.learning.lesson_flow import is_lesson_flow, resolve_phase_prompt
 from app.learning.objective_guard import objective_guard_min_turns, parse_objective_result
 from app.learning.session_length import (
-    is_time_over,
     mentions_duration,
     parse_extracted_minutes,
     parse_session_length_minutes,
+)
+from app.learning.session_repository import (
+    SessionRepository,
+    UnitOfWorkSessionRepository,
+    session_from_record,
 )
 from app.learning.setup_flow import (
     FRAMING_TURNS,
@@ -57,12 +53,14 @@ class LearningFlowOrchestrator:
         prompt_repo: PromptRepo,
         slot_resolver: SlotResolver,
         user_id: str = "default",
+        sessions: Optional[SessionRepository] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._llm = llm
         self._prompt_repo = prompt_repo
         self._slot_resolver = slot_resolver
         self._user_id = user_id
+        self._sessions = sessions or UnitOfWorkSessionRepository(uow_factory, user_id)
 
     def resolve_effective_prompt(
         self,
@@ -74,24 +72,13 @@ class LearningFlowOrchestrator:
         uow: Optional[UnitOfWork] = None,
     ) -> Optional[str]:
         """Pick the phase for this turn from code-owned state, never inferred by the model:
-        - lesson flow  → CLOSURE once the session's time is up (see
-          session_length.is_time_over) or the objective guard latched, else CORE.
+        - lesson flow  → the Session's own rule: Session.phase_at.
         - setup flow   → OUTLINE once the learner has answered all framing
           questions (a fixed turn count), else FRAMING.
         - flat prompts → identity (setup/admin conversations unaffected).
         """
         if flow_slug and is_lesson_flow(flow_slug):
-            phase = phase_for_turn(is_opening_turn=False)
-            session_len = (conv_meta or {}).get("session_length_minutes")
-            time_over = bool(
-                session_len
-                and created_at
-                and is_time_over(self._elapsed_minutes(created_at), session_len)
-            )
-            # Closure fires on either trigger: the session's time is up, or the
-            # objective guard latched the current module as complete.
-            if time_over or (conv_meta or {}).get("objective_met"):
-                phase = LessonPhase.CLOSURE
+            phase = session_from_record(conv_meta, created_at).phase_at(self._now())
             return resolve_phase_prompt(flow_slug, phase)
 
         if flow_slug and is_setup_flow(flow_slug):
@@ -101,7 +88,7 @@ class LearningFlowOrchestrator:
             phase = setup_phase_for_turn(total_user_turns, framing_required)
 
             # The turn that CROSSES the threshold (total_user_turns first reaches
-            # framing_required) is exactly the one maybe_extend_framing_turns can't
+            # framing_required) is exactly the one _extend_framing_turns can't
             # protect: that post-turn hook only bumps the requirement for turns
             # *after* the one it inspects, but if the crossing turn itself is a
             # clarifying question rather than an answer, OUTLINE already fired for
@@ -159,7 +146,7 @@ class LearningFlowOrchestrator:
     def _reply_answered_pending_question(self, question: str, answer: str) -> bool:
         """Cheap-model check: did `answer` actually answer `question`? Used both here
         (synchronously, only at the framing threshold turn) and by
-        maybe_extend_framing_turns (post-turn, for earlier turns)."""
+        _extend_framing_turns (post-turn, for earlier turns)."""
         record = self._prompt_repo.get_prompt("framing-answer-check")
         if record is None:
             return True  # fail open — never spuriously block a real turn
@@ -179,7 +166,15 @@ class LearningFlowOrchestrator:
             return None
         return parse_session_length_minutes(self._slot_resolver.resolve("user"))
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
+    def after_turn(self, conversation_id: str) -> None:
+        """See LearningFlowPort.after_turn. Each check handles and logs its own failure."""
+        # Length first: the objective check depends on it. Objective before keep going is bug #69.
+        self._update_session_length(conversation_id)
+        self._flag_objective_complete(conversation_id)
+        self._keep_going_past_closure(conversation_id)
+        self._extend_framing_turns(conversation_id)
+
+    def _update_session_length(self, conversation_id: str) -> None:
         """Capture an in-chat "adjust session length" request and persist it.
 
         Runs after a subsequent (core) turn. Best-effort and advisory:
@@ -228,10 +223,10 @@ class LearningFlowOrchestrator:
         except Exception:
             logger.exception("Session-length extraction failed; keeping current value")
 
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
+    def _flag_objective_complete(self, conversation_id: str) -> None:
         """Run the objective guard after a core turn; latch closure if the module is met.
 
-        Best-effort and advisory, mirroring maybe_update_session_length:
+        Best-effort and advisory, mirroring _update_session_length:
           1. skip non-lesson conversations and ones already latched;
           2. skip while still early (< objective_guard_min_turns(session_len)) — no premature close;
           3. skip if the session's time is already up (closure fires on time anyway);
@@ -252,11 +247,7 @@ class LearningFlowOrchestrator:
                 messages = uow.repo.get_messages(conversation_id, self._user_id)
 
             session_len = conv.get("session_length_minutes")
-            if (
-                created_at
-                and session_len
-                and is_time_over(self._elapsed_minutes(created_at), session_len)
-            ):
+            if session_from_record(conv, created_at).is_time_over(self._now()):
                 return  # already closing on time — don't spend the guard call
             min_turns = objective_guard_min_turns(session_len)
             if sum(1 for m in messages if m["role"] == "user") < min_turns:
@@ -279,41 +270,20 @@ class LearningFlowOrchestrator:
         except Exception:
             logger.exception("Objective guard failed; treating objective as not met")
 
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        """After a turn, check whether the learner asked to keep going past closure.
+    def _keep_going_past_closure(self, conversation_id: str) -> None:
+        """Reopen the Session if the learner answered a Closure by asking to keep going.
 
-        Closure is a suggestion, not a cutoff (prompts/course-session-closure.md).
-        Best-effort and advisory, mirroring maybe_update_session_length:
-          1. skip non-lesson conversations;
-          2. skip unless the turn that just ran was actually CLOSURE (time-over
-             or objective-met) — nothing to resume from otherwise;
-          3. cheap regex pre-filter on the learner's reply;
-          4. cheap-model extraction over the closure invite + learner reply → YES/NO;
-          5. on YES: un-latch objective_met and add CONTINUE_EXTENSION_MINUTES to
-             the session length, so the *next* turn resolves back to CORE.
-        Never raises — a failure leaves the conversation in CLOSURE.
+        Closure is an invitation, not a cutoff (prompts/course-session-closure.md). A cheap text
+        filter runs before the model is asked, and any failure leaves the Session in Closure.
         """
         try:
-            with self._uow_factory() as uow:
-                conv = uow.repo.get_conversation(conversation_id, self._user_id)
-                if not conv or conv.get("session_length_minutes") is None:
-                    return
-                created_at = uow.repo.get_conversation_created_at(conversation_id)
-                messages = uow.repo.get_messages(conversation_id, self._user_id)
-
-            session_len = conv.get("session_length_minutes")
-            time_over = bool(
-                created_at
-                and session_len
-                and is_time_over(self._elapsed_minutes(created_at), session_len)
-            )
-            if not (time_over or conv.get("objective_met")):
-                return  # the turn that just ran wasn't closure — nothing to resume from
-
-            question, answer = self._last_exchange(messages)
-            if not mentions_continue_intent(answer):
+            session = self._sessions.get(conversation_id)
+            if session is None or session.phase_at(self._now()) is not Phase.CLOSURE:
                 return
 
+            question, answer = self._last_exchange(self._messages(conversation_id))
+            if not mentions_continue_intent(answer):
+                return
             record = self._prompt_repo.get_prompt("closure-continue-extraction")
             if record is None:
                 return
@@ -327,33 +297,27 @@ class LearningFlowOrchestrator:
             if not parse_continue_result(result["text"]):
                 return
 
-            # Anchor the extension to elapsed time, not just the old target: if the
-            # learner took a while to reply while time was already up, session_len
-            # + CONTINUE_EXTENSION_MINUTES could still be in the past and re-close
-            # on the very next turn.
-            elapsed = self._elapsed_minutes(created_at) if created_at else session_len
-            new_length = int(max(session_len, elapsed) + CONTINUE_EXTENSION_MINUTES)
-
-            with self._uow_factory() as uow:
-                uow.repo.clear_objective_met(conversation_id, self._user_id)
-                uow.repo.update_session_length(conversation_id, self._user_id, new_length)
-                uow.commit()
+            old_length = session.length_minutes
+            session.keep_going(self._now())
+            self._sessions.save(session)
             logger.info(
                 "Learner asked to continue past closure for %s — resuming core, length %s -> %s",
                 conversation_id,
-                session_len,
-                new_length,
+                old_length,
+                session.length_minutes,
             )
         except Exception:
             logger.exception("Closure-continuation check failed; staying in closure")
 
-    @staticmethod
-    def _elapsed_minutes(created_at: datetime) -> float:
-        """Minutes elapsed since the conversation (session) started."""
-        start = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
-        return max(0.0, (datetime.now(timezone.utc) - start).total_seconds() / 60.0)
+    def _messages(self, conversation_id: str) -> list[dict[str, str]]:
+        with self._uow_factory() as uow:
+            return uow.repo.get_messages(conversation_id, self._user_id)
 
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
+    @staticmethod
+    def _now() -> datetime:
+        return datetime.now(timezone.utc)
+
+    def _extend_framing_turns(self, conversation_id: str) -> None:
         """After a setup-flow turn that's still (or was) below the framing
         threshold, check whether the reply actually answered the pending framing
         question; if not, buy one more real framing turn — catches a detour
@@ -364,7 +328,7 @@ class LearningFlowOrchestrator:
         since by the time this post-turn hook runs, OUTLINE has already fired
         for that exact turn and there's nothing left here to correct.)
 
-        Best-effort and advisory, mirroring maybe_update_session_length:
+        Best-effort and advisory, mirroring _update_session_length:
           1. skip non-setup-flow conversations;
           2. skip once framing is already complete for this turn (recompute the
              SAME deterministic phase decision the turn used) — nothing to

@@ -1,0 +1,115 @@
+"""The Session aggregate: the one place that decides what a Session's state means.
+
+Code owns a Session's state (ADR 0002). A Session holds the few values its Phase depends on and
+every rule about them. The current time is always passed in.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import Enum
+from typing import Optional
+
+# Closure starts this long before the Session Length, so the Tutor can wrap up gracefully.
+WIND_DOWN_BUFFER_MINUTES = 3
+
+# How much longer a Session gets when the learner keeps going past Closure.
+CONTINUE_EXTENSION_MINUTES = 10
+
+
+class Phase(str, Enum):
+    """One of a Session's three moments."""
+
+    INTRO = "intro"
+    CORE = "core"
+    CLOSURE = "closure"
+
+
+def is_time_over(
+    elapsed_minutes: float,
+    session_length_minutes: int,
+    buffer_minutes: int = WIND_DOWN_BUFFER_MINUTES,
+) -> bool:
+    """True once the Session has entered its wind-down window."""
+    return elapsed_minutes >= max(0, session_length_minutes - buffer_minutes)
+
+
+class Session:
+    """One sitting of teaching.
+
+    Its state is read through properties and changed only through the methods that hold the rules.
+    `changed_fields` names what those methods changed, so a save can leave the rest alone.
+    """
+
+    def __init__(
+        self,
+        *,
+        id: str,
+        started_at: Optional[datetime],
+        length_minutes: Optional[int],
+        objective_met: bool,
+    ) -> None:
+        self._id = id
+        self._started_at = started_at
+        self._length_minutes = length_minutes
+        self._objective_met = objective_met
+        self._loaded = self._state()
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    @property
+    def length_minutes(self) -> Optional[int]:
+        return self._length_minutes
+
+    @property
+    def objective_met(self) -> bool:
+        return self._objective_met
+
+    @property
+    def changed_fields(self) -> set[str]:
+        """Names of the properties that differ from when this Session was loaded."""
+        return {name for name, value in self._state().items() if value != self._loaded[name]}
+
+    def phase_at(self, now: datetime) -> Phase:
+        """The Phase of a turn taken at `now`, for any turn after the opening one.
+
+        The opening turn is always the Intro, and has its prompt picked before a Session exists.
+        Closure starts on either trigger: time is over, or the Module Objective is met.
+        """
+        if self.is_time_over(now) or self._objective_met:
+            return Phase.CLOSURE
+        return Phase.CORE
+
+    def is_time_over(self, now: datetime) -> bool:
+        """False for a Session with no length or no known start: it never closes on time."""
+        if not self._length_minutes or self._started_at is None:
+            return False
+        return is_time_over(self._elapsed_minutes(now), self._length_minutes)
+
+    def keep_going(self, now: datetime) -> None:
+        """Take the Session out of Closure, back to Core, because the learner wants to go on.
+
+        Forgets that the Module Objective was met and gives the Session more time, as one change.
+        The extra time counts from now if the Session Length has already passed. Otherwise the
+        new length could still be in the past, and the next turn would close again.
+
+        Raises ValueError if the Session is not in Closure or has no Session Length.
+        """
+        if self.phase_at(now) is not Phase.CLOSURE:
+            raise ValueError("The Session is not in Closure")
+        if self._length_minutes is None:
+            raise ValueError("The Session has no Session Length to extend")
+        self._objective_met = False
+        self._length_minutes = int(
+            max(self._length_minutes, self._elapsed_minutes(now)) + CONTINUE_EXTENSION_MINUTES
+        )
+
+    def _state(self) -> dict[str, object]:
+        return {"length_minutes": self._length_minutes, "objective_met": self._objective_met}
+
+    def _elapsed_minutes(self, now: datetime) -> float:
+        if self._started_at is None:
+            return 0.0
+        return max(0.0, (now - self._started_at).total_seconds() / 60.0)

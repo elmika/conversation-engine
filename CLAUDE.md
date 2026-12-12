@@ -18,6 +18,7 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API), and the domain folders stay p
 - Learner section files (`sections/<tag>/<user_id>.md`) are runtime state. A missing one raises,
   they hold only the *current* state, and they never hold shared templates. Load the
   `learning-section-files` skill before adding a `{{tag}}` to a prompt or building a per-session view.
+- Adding a learning rule or use case: copy the shape in `docs/reference-use-case.md`.
 
 ## Gates
 

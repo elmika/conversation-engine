@@ -128,7 +128,7 @@ def _objective_met(uow_factory) -> bool:
 def test_guard_latches_objective_when_yes(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is True
     assert len(llm.calls) == 1
 
@@ -136,7 +136,7 @@ def test_guard_latches_objective_when_yes(uow_factory):
 def test_guard_no_keeps_objective_unmet(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS)
     llm = RecordingLLM("NO")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is False
     assert len(llm.calls) == 1
 
@@ -144,7 +144,7 @@ def test_guard_no_keeps_objective_unmet(uow_factory):
 def test_guard_skipped_before_min_turns(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS - 1)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is False
     assert llm.calls == []  # too early — no guard call
 
@@ -152,7 +152,7 @@ def test_guard_skipped_before_min_turns(uow_factory):
 def test_guard_skipped_for_non_lesson_conversation(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS, session_length=None)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert llm.calls == []
 
 
@@ -189,7 +189,7 @@ def test_guard_skipped_before_scaled_min_turns_on_longer_session(uow_factory):
     cid = "1a1a1a1a-1111-4111-8111-111111111111"
     _seed_with_id(uow_factory, cid, user_turns=OBJECTIVE_GUARD_MIN_TURNS, session_length=30)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(cid)
+    _service(uow_factory, llm).after_turn(cid)
     assert llm.calls == []
 
 
@@ -197,7 +197,7 @@ def test_guard_fires_once_scaled_min_turns_reached_on_longer_session(uow_factory
     cid = "2b2b2b2b-2222-4222-8222-222222222222"
     _seed_with_id(uow_factory, cid, user_turns=15, session_length=30)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(cid)
+    _service(uow_factory, llm).after_turn(cid)
     assert len(llm.calls) == 1
     with uow_factory() as uow:
         assert uow.repo.get_conversation(cid, TEST_USER)["objective_met"] is True

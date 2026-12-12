@@ -1,4 +1,4 @@
-"""Tests for maybe_extend_framing_turns: a learner reply that doesn't answer the
+"""Tests for the after-turn Framing check: a learner reply that doesn't answer the
 pending setup question shouldn't silently consume a framing-turn slot.
 
 Reproduces the real failure (2026-09-17): name -> work -> "What skill are you
@@ -118,7 +118,7 @@ def test_extends_framing_when_reply_did_not_answer(uow_factory):
         ],
     )
     llm = FakeLLM(complete_text="NO")  # the model judges: this reply didn't answer
-    _service(uow_factory, llm).maybe_extend_framing_turns(CID)
+    _service(uow_factory, llm).after_turn(CID)
 
     assert _conv(uow_factory)["framing_turns_required"] == FRAMING_TURNS + 1
     assert len(llm.complete_calls) == 1
@@ -137,7 +137,7 @@ def test_no_extension_when_reply_answered_normally(uow_factory):
         ],
     )
     llm = FakeLLM(complete_text="YES")
-    _service(uow_factory, llm).maybe_extend_framing_turns(CID)
+    _service(uow_factory, llm).after_turn(CID)
 
     assert _conv(uow_factory)["framing_turns_required"] is None  # unchanged
     assert len(llm.complete_calls) == 1
@@ -156,7 +156,7 @@ def test_skips_once_already_past_framing(uow_factory):
         ],
     )
     llm = FakeLLM(complete_text="NO")  # would extend if called — proves the skip, not the model
-    _service(uow_factory, llm).maybe_extend_framing_turns(CID)
+    _service(uow_factory, llm).after_turn(CID)
 
     assert _conv(uow_factory)["framing_turns_required"] is None
     assert llm.complete_calls == []
@@ -172,7 +172,7 @@ def test_skips_non_setup_flow_conversations(uow_factory):
         uow.commit()
 
     llm = FakeLLM(complete_text="NO")
-    _service(uow_factory, llm).maybe_extend_framing_turns(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert llm.complete_calls == []
 
 
@@ -180,7 +180,7 @@ def test_synchronous_check_catches_a_detour_landing_on_the_threshold_turn_itself
     """The exact 'Bubi' repro (2026-09-17): unlike test_the_reported_repro_end_to_end
     above (where the clarifying question lands on turn 3, strictly before the
     threshold), here it lands ON turn 4 itself — the threshold-crossing turn.
-    maybe_extend_framing_turns can never see this case (by the time it would run,
+    The after-turn check can never see this case (by the time it would run,
     OUTLINE has already fired for this exact turn) — only the synchronous check
     inside resolve_effective_prompt can catch it, in the same turn."""
     _seed(
@@ -255,7 +255,7 @@ def test_the_reported_repro_end_to_end(uow_factory):
     )
     llm = FakeLLM(complete_text="NO")
     svc = _service(uow_factory, llm)
-    svc.maybe_extend_framing_turns(CID)
+    svc.after_turn(CID)
     required = _conv(uow_factory)["framing_turns_required"]
     assert required == FRAMING_TURNS + 1
 

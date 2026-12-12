@@ -735,14 +735,8 @@ async def append_conversation_turn_stream(
                     }
                     yield _sse_event("done", done_payload)
 
-            # After the reply has streamed (no added latency for the learner), run the
-            # post-turn lesson guards. Both are best-effort and never raise: capture an
-            # in-chat session-length change, and judge whether the module's objective is
-            # met (latching closure for the next turn).
-            await asyncio.to_thread(service.maybe_update_session_length, conv_id)
-            await asyncio.to_thread(service.maybe_flag_objective_complete, conv_id)
-            await asyncio.to_thread(service.maybe_resume_from_closure, conv_id)
-            await asyncio.to_thread(service.maybe_extend_framing_turns, conv_id)
+            # The reply has already streamed, so this adds no latency for the learner.
+            await asyncio.to_thread(service.after_turn, conv_id)
         except CapExceeded as exc:
             yield _sse_event(
                 "done", {"error": {"type": "usage_cap_exceeded", "message": cap_message(exc.scope)}}
