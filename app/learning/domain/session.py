@@ -16,6 +16,11 @@ WIND_DOWN_BUFFER_MINUTES = 3
 # How much longer a Session gets when the learner keeps going past Closure.
 CONTINUE_EXTENSION_MINUTES = 10
 
+# The lengths a learner may ask for during a Session. Anything outside is treated as nonsense
+# ("11 years").
+MIN_SESSION_MINUTES = 5
+MAX_SESSION_MINUTES = 180
+
 
 class Phase(str, Enum):
     """One of a Session's three moments."""
@@ -87,6 +92,15 @@ class Session:
         if not self._length_minutes or self._started_at is None:
             return False
         return is_time_over(self._elapsed_minutes(now), self._length_minutes)
+
+    def change_length(self, minutes: int) -> None:
+        """Set the Session Length the learner asked for.
+
+        A request outside 5 to 180 minutes is ignored: the length stays as it is. These bounds
+        apply only to a request, so keeping going may take a Session past them.
+        """
+        if MIN_SESSION_MINUTES <= minutes <= MAX_SESSION_MINUTES:
+            self._length_minutes = minutes
 
     def keep_going(self, now: datetime) -> None:
         """Take the Session out of Closure, back to Core, because the learner wants to go on.

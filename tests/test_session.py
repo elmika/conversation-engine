@@ -1,4 +1,4 @@
-"""The Session aggregate: its Phase at a given time, and keeping going past Closure."""
+"""The Session aggregate: every rule about a Session's state, with no fakes."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -80,6 +80,22 @@ class TestKeepGoing:
         assert session.objective_met is True
 
 
+class TestChangeLength:
+    @pytest.mark.parametrize("minutes", [5, 60, 180])
+    def test_takes_a_length_from_5_to_180_minutes(self, minutes):
+        session = _session()
+        session.change_length(minutes)
+        assert session.length_minutes == minutes
+
+    @pytest.mark.parametrize("minutes", [4, 0, 181, 240, 660, -30])
+    def test_out_of_range_yields_no_change(self, minutes):
+        # e.g. "11 hours" worth of minutes is nonsense → keep current value.
+        session = _session()
+        session.change_length(minutes)
+        assert session.length_minutes == 25
+        assert session.changed_fields == set()
+
+
 class TestChangedFields:
     def test_nothing_changed_at_first(self):
         assert _session().changed_fields == set()
@@ -93,3 +109,13 @@ class TestChangedFields:
         session = _session()
         session.keep_going(_at(30))
         assert session.changed_fields == {"length_minutes"}
+
+    def test_changing_the_length_changes_only_the_length(self):
+        session = _session()
+        session.change_length(40)
+        assert session.changed_fields == {"length_minutes"}
+
+    def test_asking_for_the_current_length_changes_nothing(self):
+        session = _session()
+        session.change_length(25)
+        assert session.changed_fields == set()

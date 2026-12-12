@@ -181,19 +181,15 @@ class LearningFlowOrchestrator:
           1. skip non-lesson conversations (session_length_minutes is None);
           2. cheap regex pre-filter on the learner's reply — skip if no duration hint;
           3. cheap-model extraction over only the last tutor message + learner reply;
-          4. validate/clamp — persist only a sane, explicit, changed value.
+          4. tell the Session, which ignores a length it can't accept.
         Any failure or ambiguity leaves the stored length unchanged; this never
         raises, so it can't break the turn it follows.
         """
         try:
-            with self._uow_factory() as uow:
-                conv = uow.repo.get_conversation(conversation_id, self._user_id)
-                if not conv or conv.get("session_length_minutes") is None:
-                    return  # not a lesson session — nothing to track
-                current = conv["session_length_minutes"]
-                question, answer = self._last_exchange(
-                    uow.repo.get_messages(conversation_id, self._user_id)
-                )
+            session = self._sessions.get(conversation_id)
+            if session is None:
+                return  # not a lesson session — nothing to track
+            question, answer = self._last_exchange(self._messages(conversation_id))
             if not mentions_duration(answer):
                 return
 
@@ -208,17 +204,19 @@ class LearningFlowOrchestrator:
                 record["system_prompt"], exchange, model=record.get("model")
             )
             new_minutes = parse_extracted_minutes(result["text"])
-            if new_minutes is None or new_minutes == current:
+            if new_minutes is None:
                 return
 
-            with self._uow_factory() as uow:
-                uow.repo.update_session_length(conversation_id, self._user_id, new_minutes)
-                uow.commit()
+            old_length = session.length_minutes
+            session.change_length(new_minutes)
+            if not session.changed_fields:
+                return
+            self._sessions.save(session)
             logger.info(
                 "Session length for %s adjusted %s → %s min",
                 conversation_id,
-                current,
-                new_minutes,
+                old_length,
+                session.length_minutes,
             )
         except Exception:
             logger.exception("Session-length extraction failed; keeping current value")

@@ -101,11 +101,6 @@ class TestParseExtractedMinutes:
     def test_none_and_unparseable_yield_no_change(self, raw):
         assert parse_extracted_minutes(raw) is None
 
-    @pytest.mark.parametrize("raw", ["4", "0", "181", "240", "660", "-30"])
-    def test_out_of_range_yields_no_change(self, raw):
-        # e.g. "11 years" worth of minutes is nonsense → keep current value.
-        assert parse_extracted_minutes(raw) is None
-
 
 class TestIsTimeOver:
     def test_false_well_within_session(self):
