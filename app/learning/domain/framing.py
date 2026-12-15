@@ -7,6 +7,8 @@ the Session aggregate.
 
 from __future__ import annotations
 
+import app.infra  # noqa: F401  planted: must fail the layer contracts
+
 
 def framing_turns_required_after(learner_turns: int, required: int, *, answered: bool) -> int:
     """The learner turns Framing needs, once the latest reply has been judged.
