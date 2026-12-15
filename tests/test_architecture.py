@@ -1,170 +1,105 @@
-"""Architecture layer enforcement.
+"""The layer contracts catch what they should, and say how to fix it.
 
-Scans every app/**/*.py file and fails if a lower layer imports from a higher one.
-
-Layer order (lowest → highest):
-
-  L1a   app/domain/
-        app/application/ports.py
-        app/application/use_cases.py
-
-  L1b   app/application/services.py
-        app/infra/
-
-  L2    app/learning/
-
-  API   app/api/
-        app/main.py
-
-Rule: a file in layer N may only import app.* modules that belong to layers ≤ N.
-      The API / composition layer is unconstrained.
-
-To add a new module to a layer, update _file_layer() and _module_layer() below.
+The contracts are in pyproject.toml ([tool.importlinter]) and run through scripts/check_layers.py,
+which is what `make check-layers` and CI call. Each test here plants one violation in a copy of
+app/ and runs that script on it.
 """
 
-import ast
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).parent.parent
-APP = ROOT / "app"
+SCRIPT = ROOT / "scripts" / "check_layers.py"
 
 
-# ── Layer assignment ─────────────────────────────────────────────────────────
+def _check(root: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(SCRIPT), str(root)], capture_output=True, text=True)
 
 
-def _file_layer(path: Path) -> str | None:
-    """Return the layer label for a source file, or None if unconstrained."""
-    try:
-        rel = path.relative_to(APP)
-    except ValueError:
-        return None
-
-    parts = rel.parts
-
-    if parts[0] == "domain":
-        return "L1a"
-
-    if parts[0] == "application":
-        stem = Path(parts[-1]).stem
-        if stem in ("ports", "use_cases"):
-            return "L1a"
-        if stem == "services":
-            return "L1b"
-        return "L1a"  # any other application/ file (e.g. __init__)
-
-    if parts[0] == "infra":
-        return "L1b"
-
-    if parts[0] == "learning":
-        return "L2"
-
-    if parts[0] == "api":
-        return "API"
-
-    if str(rel) == "main.py":
-        return "API"
-
-    return None  # settings.py, root __init__.py, etc. — unconstrained
+@pytest.fixture
+def tree(tmp_path):
+    """A copy of app/ and its contracts, safe to break."""
+    shutil.copytree(ROOT / "app", tmp_path / "app", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(ROOT / "pyproject.toml", tmp_path)
+    return tmp_path
 
 
-def _module_layer(module: str) -> str | None:
-    """Return the layer label for an app.* import path, or None if unconstrained."""
-    if not module.startswith("app."):
-        return None
-    parts = module[4:].split(".")  # strip leading "app."
-    if not parts or not parts[0]:
-        return None
-
-    pkg = parts[0]
-
-    if pkg == "domain":
-        return "L1a"
-
-    if pkg == "application":
-        if len(parts) < 2:
-            return "L1a"
-        sub = parts[1]
-        if sub in ("ports", "use_cases"):
-            return "L1a"
-        if sub == "services":
-            return "L1b"
-        return "L1a"
-
-    if pkg == "infra":
-        return "L1b"
-
-    if pkg == "learning":
-        return "L2"
-
-    if pkg == "api":
-        return "API"
-
-    return None  # settings, etc.
+def _plant(tree: Path, rel: str, statement: str) -> None:
+    path = tree / rel
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    path.write_text(f"{text}\n{statement}\n", encoding="utf-8")
 
 
-# ── Rules ────────────────────────────────────────────────────────────────────
-
-ALLOWED: dict[str, set[str]] = {
-    "L1a": {"L1a"},
-    "L1b": {"L1a", "L1b"},
-    "L2": {"L1a", "L1b", "L2"},
-    "API": {"L1a", "L1b", "L2", "API"},
-}
+def test_the_code_keeps_every_contract():
+    proc = _check(ROOT)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-# ── Import extraction ────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "rel, statement, contract",
+    [
+        # L1a → L1b, L2, API, including the files that split app/application/ in two
+        ("app/domain/x.py", "import app.infra.logging", "layers"),
+        ("app/domain/x.py", "from app.application import services", "layers"),
+        ("app/application/ports.py", "import app.application.services", "layers"),
+        ("app/application/use_cases.py", "import app.infra.persistence.db", "layers"),
+        ("app/application/use_cases.py", "import app.learning.lesson_flow", "layers"),
+        # L1b → L2, API
+        ("app/application/services.py", "import app.learning.lesson_flow", "layers"),
+        ("app/infra/persistence/x.py", "import app.learning.lesson_flow", "layers"),
+        ("app/infra/x.py", "import app.api.schemas", "layers"),
+        # L2 → API
+        ("app/learning/x.py", "import app.main", "layers"),
+        # Pure domain
+        ("app/domain/x.py", "from pydantic import BaseModel", "pure-domain"),
+        ("app/domain/x.py", "import os", "pure-domain"),
+        ("app/learning/domain/x.py", "from sqlalchemy import select", "pure-domain"),
+        # Learning domain
+        ("app/learning/domain/x.py", "import app.application.ports", "learning-domain"),
+        ("app/learning/domain/x.py", "import app.learning.flow_orchestrator", "learning-domain"),
+    ],
+)
+def test_a_forbidden_import_fails_with_its_fix(tree, rel, statement, contract):
+    _plant(tree, rel, statement)
+    proc = _check(tree)
+    assert proc.returncode == 1
+    assert "Layer model" in proc.stdout
+    assert f"How to fix [{contract}]" in proc.stdout
 
 
-def _app_imports(path: Path) -> list[tuple[int, str]]:
-    """Return (line_no, module_path) for every app.* import in a file."""
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except SyntaxError:
-        return []
-
-    results: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.startswith("app."):
-                    results.append((node.lineno, alias.name))
-        elif isinstance(node, ast.ImportFrom):
-            if node.module and node.module.startswith("app."):
-                results.append((node.lineno, node.module))
-    return results
+def test_a_new_sibling_module_is_off_limits_to_the_learning_domain(tree):
+    _plant(tree, "app/learning/brand_new.py", "X = 1")
+    _plant(tree, "app/learning/domain/x.py", "from app.learning.brand_new import X")
+    proc = _check(tree)
+    assert proc.returncode == 1
+    assert "How to fix [learning-domain]" in proc.stdout
 
 
-# ── Test ─────────────────────────────────────────────────────────────────────
+def test_the_learning_domain_may_import_itself_and_the_domain(tree):
+    _plant(tree, "app/learning/domain/a.py", "from app.domain.history import trim_history")
+    _plant(tree, "app/learning/domain/b.py", "from app.learning.domain import a")
+    proc = _check(tree)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_layer_dependencies() -> None:
-    """No lower layer may import from a higher layer."""
-    violations: list[str] = []
+@pytest.mark.parametrize("rel", ["app/courses/x.py", "app/x.py", "app/application/x.py"])
+def test_a_file_outside_the_known_folders_fails_with_its_fix(tree, rel):
+    (tree / rel).parent.mkdir(exist_ok=True)
+    (tree / rel).parent.joinpath("__init__.py").touch()
+    _plant(tree, rel, "X = 1")
+    proc = _check(tree)
+    assert proc.returncode == 1
+    assert rel in proc.stdout
+    assert "How to fix [known-folders]" in proc.stdout
 
-    for py_file in sorted(APP.rglob("*.py")):
-        if "__pycache__" in str(py_file):
-            continue
 
-        source_layer = _file_layer(py_file)
-        if source_layer is None:
-            continue
-
-        allowed = ALLOWED[source_layer]
-
-        for lineno, module in _app_imports(py_file):
-            target_layer = _module_layer(module)
-            if target_layer is None:
-                continue
-            if target_layer not in allowed:
-                rel = py_file.relative_to(ROOT)
-                violations.append(
-                    f"  {rel}:{lineno}  [{source_layer}] → [{target_layer}]  import {module}"
-                )
-
-    if violations:
-        pytest.fail(
-            "Architecture violations — lower layers must not import from upper layers:\n"
-            + "\n".join(violations)
-        )
+def test_a_folder_without_init_fails_because_import_linter_skips_it(tree):
+    (tree / "app/infra/persistence/__init__.py").unlink()
+    proc = _check(tree)
+    assert proc.returncode == 1
+    assert "app/infra/persistence/" in proc.stdout
+    assert "How to fix [missing-init]" in proc.stdout

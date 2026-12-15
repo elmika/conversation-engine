@@ -55,20 +55,18 @@ class LearningFlowPort(Protocol):
         """Return minutes to seed on a new conversation of this flow, or None if not applicable."""
         ...
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
-        ...
+    def after_turn(self, conversation_id: str) -> None:
+        """Do whatever the turn that just ended calls for, such as moving a Session to Closure.
 
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
-        ...
+        Call it once per turn, after the learner's message and the reply are both stored: it reads
+        them back. Its effects show from the next turn on.
 
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
-        ...
-
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
+        - Returns nothing and never raises. A part that fails is logged and the rest still runs.
+        - Safe on any conversation. It does nothing when nothing applies, so don't check first.
+        - Which checks run, and in what order, is internal. Don't rely on it.
+        - Makes blocking LLM calls: run it off the event loop, and don't make the learner wait.
+        - Opens its own units of work: never call it from inside an open one.
+        """
         ...
 
 
@@ -93,16 +91,7 @@ class NullLearningFlow:
     def initial_session_length_minutes(self, flow_slug: Optional[str]) -> Optional[int]:
         return None
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
-        return None
-
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
-        return None
-
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        return None
-
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
+    def after_turn(self, conversation_id: str) -> None:
         return None
 
 

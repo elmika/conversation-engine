@@ -2,19 +2,13 @@
 
 Closure is a suggestion, not a cutoff — see prompts/course-session-closure.md.
 Ending the session is still a deliberate action (the "End Session" button /
-endpoint); this module only decides whether to route the *next chat turn*
-back to CORE instead of staying latched in CLOSURE. Pure Layer A — no I/O.
+endpoint); this module only reads the learner's reply and the model's verdict.
+What keeping going does is Session.keep_going. Pure: no I/O.
 """
 
 from __future__ import annotations
 
 import re
-
-# How much extra runway a confirmed "let's keep going" buys, in minutes added
-# to session_length_minutes. Reuses the existing in-chat session-length
-# mechanism (app.learning.session_length) so the effect is the same one
-# learners already see when they ask for more time.
-CONTINUE_EXTENSION_MINUTES = 10
 
 # Broad, inclusive pre-filter: could this reply plausibly be asking to keep
 # learning? Over-matches on purpose — the model call does the precise intent

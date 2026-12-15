@@ -79,7 +79,7 @@ def setup_phase_for_turn(
     breaks if the learner asks a clarifying question instead of answering
     (their next reply then lands on the wrong slot and the flow can advance
     to OUTLINE having silently skipped a framing question, e.g. session
-    length). app.learning.framing_answer_check bumps this per-conversation
-    when that happens — see LearningFlowOrchestrator.maybe_extend_framing_turns.
+    length). When that happens the requirement grows for that conversation —
+    see app/learning/domain/framing.py.
     """
     return SetupPhase.OUTLINE if total_user_turns >= framing_turns_required else SetupPhase.FRAMING

@@ -2,8 +2,8 @@
 """PreToolUse(Edit|Write|MultiEdit) guard: the deterministic CLAUDE.md rules about file content.
 
 - `sections/` is runtime-only learner state (gitignored, lives on the volume): never hand-write it.
-- Layer rule: a lower layer never imports a higher one. Reuses tests/test_architecture.py's own
-  layer map, so the hook and the test can't drift apart.
+- Layer rules: the contracts in pyproject.toml, through scripts/check_layers.py, so the hook and
+  `make check-layers` can't drift apart.
 - Streaming scroll rule: never `behavior: "smooth"` in the frontend.
 - A prompt's `model:` change may change the provider named on the consent screen (reminder only).
 """
@@ -11,8 +11,6 @@
 import json
 import os
 import sys
-import tempfile
-import types
 from pathlib import Path
 
 
@@ -70,33 +68,22 @@ if parts and parts[0] == "sections":
     )
 
 if parts and parts[0] == "app" and path.suffix == ".py":
-    sys.modules.setdefault("pytest", types.ModuleType("pytest"))  # the test module imports it
-    sys.path.insert(0, str(root / "tests"))
+    sys.path.insert(0, str(root / "scripts"))
     try:
-        import test_architecture as arch  # noqa: E402
-    except Exception:
-        arch = None
-    if arch is not None:
-        layer = arch._file_layer(root / rel)  # _file_layer resolves against APP = <root>/app
-        if layer and layer != "API":
-            with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
-                f.write(new_text)
-            try:
-                imports = arch._app_imports(Path(f.name))
-            finally:
-                os.unlink(f.name)
-            bad = [
-                (n, m)
-                for n, m in imports
-                if (ml := arch._module_layer(m)) and ml not in arch.ALLOWED[layer]
-            ]
-            if bad:
-                lines = ", ".join(f"line {n}: {m}" for n, m in bad)
-                out(
-                    "deny",
-                    f"Layer rule: {rel} is {layer} and may not import a higher layer ({lines}). "
-                    "Reach upward through a port in app/application/ports.py instead.",
-                )
+        import check_layers
+
+        bad = check_layers.bad_imports(rel.as_posix(), new_text, check_layers.load_contracts(root))
+        if bad:
+            lines = ", ".join(f"line {n}: {m}" for n, m, _ in bad)
+            broken = list(dict.fromkeys(contract for _, _, contract in bad))
+            reason = f"Layer rule: {rel} ({lines}).\n\n{check_layers.fix_message(broken)}"
+    except Exception as exc:
+        out(
+            context=f"The layer check didn't run on this edit ({type(exc).__name__}: {exc}). "
+            "Run `make check-layers`."
+        )
+    if bad:
+        out("deny", reason)
 
 if parts and parts[0] == "frontend" and path.suffix in (".ts", ".tsx"):
     import re

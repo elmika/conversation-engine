@@ -128,8 +128,7 @@ def test_background_hooks_never_call_the_llm(uow_factory):
         uow.repo.append_message(CID, "user", "I've got 45 minutes today")
         uow.commit()
 
-    svc.maybe_update_session_length(CID)
-    svc.maybe_flag_objective_complete(CID)
+    svc.after_turn(CID)
 
     assert (
         llm.complete_calls == []

@@ -5,9 +5,9 @@ No LLM, no DB — fully deterministic, runs in CI on every commit.
 
 import pytest
 
+from app.learning.domain.session import is_time_over
 from app.learning.session_length import (
     DEFAULT_SESSION_MINUTES,
-    is_time_over,
     mentions_duration,
     parse_extracted_minutes,
     parse_session_length_minutes,
@@ -99,11 +99,6 @@ class TestParseExtractedMinutes:
 
     @pytest.mark.parametrize("raw", ["NONE", "none", "None", "", "  ", "soon", "thirty"])
     def test_none_and_unparseable_yield_no_change(self, raw):
-        assert parse_extracted_minutes(raw) is None
-
-    @pytest.mark.parametrize("raw", ["4", "0", "181", "240", "660", "-30"])
-    def test_out_of_range_yields_no_change(self, raw):
-        # e.g. "11 years" worth of minutes is nonsense → keep current value.
         assert parse_extracted_minutes(raw) is None
 
 

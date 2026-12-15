@@ -10,7 +10,7 @@ Domain terms are in `docs/GLOSSARY.md`: use them in specs, issues, code and UI c
 
 Learn with AI (repo `conversation-engine`, see ADR 0006): a FastAPI + LLM (OpenAI, Anthropic) learning platform with a
 Next.js frontend (`frontend/`, BFF proxy) and a hexagonal backend (`app/`). A lower layer never
-imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
+imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API), and the domain folders stay pure: `make check-layers`.
 
 - Everything runs in Docker. There's no local Python or Node. `make help` lists the tasks.
 - Prompts live in `prompts/*.md` and are upserted into SQLite on every startup, so admin-UI edits
@@ -18,6 +18,7 @@ imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
 - Learner section files (`sections/<tag>/<user_id>.md`) are runtime state. A missing one raises,
   they hold only the *current* state, and they never hold shared templates. Load the
   `learning-section-files` skill before adding a `{{tag}}` to a prompt or building a per-session view.
+- Adding a learning rule or use case: copy the shape in `docs/reference-use-case.md`.
 
 ## Gates
 

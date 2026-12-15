@@ -10,8 +10,9 @@ having silently skipped a question — this is how session length went
 unasked in a real session (2026-09-17).
 
 Code still owns the phase-advance decision deterministically (turn count vs.
-a required threshold); this module only judges whether to bump that
-threshold, the same "model nudges code-owned state" shape as
+a required threshold), and app/learning/domain/framing.py decides what an
+unanswered question does to that threshold; this module only reads the
+model's verdict, the same "model nudges code-owned state" shape as
 objective_guard.py and closure_continuation.py. Pure Layer A — no I/O.
 """
 

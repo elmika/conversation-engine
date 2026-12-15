@@ -53,7 +53,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ruff format --check .
 
-      # Includes tests/test_architecture.py (the `make check-layers` layer rules).
+      # Same check as `make check-layers`. A step, not a job: branch protection matches job names.
+      - name: Layer contracts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python scripts/check_layers.py
+
       - name: Pytest
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python -m pytest

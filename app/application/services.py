@@ -632,21 +632,9 @@ class ConversationService:
             uow.commit()
         return messages
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_update_session_length(conversation_id)
-
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_flag_objective_complete(conversation_id)
-
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_resume_from_closure(conversation_id)
-
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_extend_framing_turns(conversation_id)
+    def after_turn(self, conversation_id: str) -> None:
+        """Run the learning flow's after-turn step. See LearningFlowPort.after_turn."""
+        self._flow.after_turn(conversation_id)
 
     def persist_stream_result(
         self,

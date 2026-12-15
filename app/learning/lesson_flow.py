@@ -3,27 +3,14 @@
 A lesson has three moments — introduction, core, closure — each its own
 single-purpose prompt (see .notes/product-design.md "Lesson prompt architecture").
 
-Which phase a turn belongs to is decided in CODE from deterministic state
-(turn position now; time-over / objective guard later) — never inferred by the
-model. This module owns only the pure mappings:
-
-  - phase  → prompt slug   (resolve_phase_prompt)
-  - turn   → phase         (phase_for_turn)
-
-Phase *selection* that needs runtime state (history, time, guard result) lives in
-the service; this module stays a pure, fully unit-testable Layer A unit.
+Which Phase a turn belongs to is the Session's own rule (Session.phase_at), never
+inferred by the model. This module owns only the pure mapping from phase to prompt
+slug (resolve_phase_prompt).
 """
 
 from __future__ import annotations
 
-from enum import Enum
-
-
-class LessonPhase(str, Enum):
-    INTRO = "intro"
-    CORE = "core"
-    CLOSURE = "closure"
-
+from app.learning.domain.session import Phase
 
 # Flows that have distinct per-phase prompts, keyed by the flow id stored on the
 # conversation (`conversations.prompt_slug`). The flow id IS the intro prompt
@@ -32,11 +19,11 @@ class LessonPhase(str, Enum):
 # CORE is the required baseline of every flow: any phase without a dedicated
 # prompt falls back to it. Any slug NOT listed here is a "flat" prompt (setup,
 # default, ad-hoc admin prompts) where every phase resolves to that one slug.
-_LESSON_FLOWS: dict[str, dict[LessonPhase, str]] = {
+_LESSON_FLOWS: dict[str, dict[Phase, str]] = {
     "course-session-init": {
-        LessonPhase.INTRO: "course-session-init",
-        LessonPhase.CORE: "course-session-core",
-        LessonPhase.CLOSURE: "course-session-closure",
+        Phase.INTRO: "course-session-init",
+        Phase.CORE: "course-session-core",
+        Phase.CLOSURE: "course-session-closure",
     },
 }
 
@@ -46,7 +33,7 @@ def is_lesson_flow(flow_slug: str) -> bool:
     return flow_slug in _LESSON_FLOWS
 
 
-def resolve_phase_prompt(flow_slug: str, phase: LessonPhase) -> str:
+def resolve_phase_prompt(flow_slug: str, phase: Phase) -> str:
     """Return the prompt slug driving `phase` of `flow_slug`.
 
     Flat (non-lesson) prompts resolve every phase to the slug itself, so the
@@ -56,14 +43,4 @@ def resolve_phase_prompt(flow_slug: str, phase: LessonPhase) -> str:
     flow = _LESSON_FLOWS.get(flow_slug)
     if flow is None:
         return flow_slug
-    return flow.get(phase) or flow[LessonPhase.CORE]
-
-
-def phase_for_turn(is_opening_turn: bool) -> LessonPhase:
-    """Map deterministic turn position to a lesson phase.
-
-    The opening turn (AI-initiated, no prior history) is the INTRO; every
-    subsequent turn is CORE. CLOSURE is selected separately once the time-over
-    flag and objective guard exist — deferred, so not produced here yet.
-    """
-    return LessonPhase.INTRO if is_opening_turn else LessonPhase.CORE
+    return flow.get(phase) or flow[Phase.CORE]

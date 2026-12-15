@@ -50,9 +50,9 @@ backup: ## Backup the SQLite database to data/backups/ with a timestamp
 	mkdir -p data/backups
 	@ts=$$(date +%Y%m%d-%H%M%S); sqlite3 data/chat.db .dump > data/backups/chat-$$ts.sql && echo "Backup saved to data/backups/chat-$$ts.sql"
 
-check-layers: ## Enforce architecture layer rules (no upward imports)
+check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) and the known folders
 	docker build -t $(IMAGE) . -q
-	docker run --rm $(IMAGE) python -m pytest tests/test_architecture.py -v
+	docker run --rm $(IMAGE) python scripts/check_layers.py
 
 lint: ## Run ruff + the doc-reference check on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff check .

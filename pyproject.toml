@@ -20,6 +20,7 @@ dependencies = [
 # with `uv add` / `uv remove`, or edit here and run `uv lock`. CI fails if uv.lock is out of date.
 [dependency-groups]
 dev = [
+    "import-linter>=2.5.2",
     "pytest>=8.0",
     "pytest-asyncio>=0.24.0",
     "ruff==0.17.6",
@@ -42,6 +43,49 @@ build-backend = "setuptools.build_meta"
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+# Architecture contracts. Run them with `make check-layers` (scripts/check_layers.py adds the
+# known-folders check and the fix-it messages, and reads the layer map from here).
+# Layer model: .claude/skills/backend-architecture/SKILL.md.
+[tool.importlinter]
+root_packages = ["app"]
+include_external_packages = true
+
+# Highest layer first: API, L2, L1b, L1a. Modules joined by ":" share a layer.
+[[tool.importlinter.contracts]]
+id = "layers"
+name = "A lower layer never imports a higher one"
+type = "layers"
+layers = [
+    "app.api : app.main",
+    "app.learning",
+    "app.application.services : app.infra",
+    "app.application.ports : app.application.use_cases : app.domain",
+]
+
+[[tool.importlinter.contracts]]
+id = "pure-domain"
+name = "Domain code imports no framework and does no IO"
+type = "forbidden"
+source_modules = ["app.domain", "app.learning.domain"]
+forbidden_modules = [
+    "app.settings",
+    # frameworks and clients
+    "anthropic", "fastapi", "httpx", "openai", "pydantic", "pydantic_settings", "requests",
+    "sqlalchemy", "starlette", "uvicorn",
+    # IO in the standard library
+    "asyncio", "http", "io", "os", "pathlib", "shutil", "socket", "sqlite3", "subprocess",
+    "tempfile", "urllib",
+]
+
+[[tool.importlinter.contracts]]
+id = "learning-domain"
+name = "app.learning.domain imports only app.domain"
+type = "forbidden"
+source_modules = ["app.learning.domain"]
+forbidden_modules = [
+    "app.api", "app.application", "app.infra", "app.learning.*", "app.main", "app.settings",
+]
 
 [tool.ruff]
 line-length = 100

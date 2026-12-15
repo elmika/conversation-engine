@@ -1,4 +1,4 @@
-"""Service-level tests for in-chat session-length capture (maybe_update_session_length).
+"""Service-level tests for in-chat session-length capture (after_turn).
 
 Uses a real in-memory repo with fake LLM + prompt repo, so the orchestration
 (gate → pre-filter → extract → validate → persist) is exercised without network.
@@ -111,7 +111,7 @@ def test_explicit_change_is_extracted_and_persisted(uow_factory):
         uow_factory, 15, "I've got you down for 15 min — work today?", "let's do 30 today"
     )
     llm = RecordingLLM("30")
-    _service(uow_factory, llm).maybe_update_session_length(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _stored_length(uow_factory) == 30
     assert len(llm.calls) == 1  # extraction ran
 
@@ -119,7 +119,7 @@ def test_explicit_change_is_extracted_and_persisted(uow_factory):
 def test_no_duration_hint_skips_the_model_call(uow_factory):
     _seed_conversation(uow_factory, 15, "What does this function do?", "it loops over the list")
     llm = RecordingLLM("30")
-    _service(uow_factory, llm).maybe_update_session_length(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _stored_length(uow_factory) == 15  # unchanged
     assert llm.calls == []  # pre-filter short-circuited — no LLM call
 
@@ -127,7 +127,7 @@ def test_no_duration_hint_skips_the_model_call(uow_factory):
 def test_model_says_none_leaves_length_unchanged(uow_factory):
     _seed_conversation(uow_factory, 15, "anything else?", "I spent 45 minutes debugging yesterday")
     llm = RecordingLLM("NONE")
-    _service(uow_factory, llm).maybe_update_session_length(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _stored_length(uow_factory) == 15
     assert len(llm.calls) == 1  # filter passed (mentions "45 minutes"), model rejected intent
 
@@ -135,7 +135,7 @@ def test_model_says_none_leaves_length_unchanged(uow_factory):
 def test_nonsensical_value_is_ignored(uow_factory):
     _seed_conversation(uow_factory, 15, "how long today?", "let's go for 11 hours")
     llm = RecordingLLM("660")  # 11 hours — out of sane range
-    _service(uow_factory, llm).maybe_update_session_length(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _stored_length(uow_factory) == 15  # unchanged
 
 
@@ -143,6 +143,6 @@ def test_non_lesson_conversation_is_skipped(uow_factory):
     # session_length None = flat prompt (e.g. setup) → never tracked.
     _seed_conversation(uow_factory, None, "tell me about yourself", "I have 30 minutes")
     llm = RecordingLLM("30")
-    _service(uow_factory, llm).maybe_update_session_length(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _stored_length(uow_factory) is None
     assert llm.calls == []

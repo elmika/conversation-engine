@@ -1,13 +1,11 @@
-"""Parse the learner's session length and decide when a session is winding down.
+"""Parse the learner's session length, from their profile or an in-chat request.
 
 Session length is captured by the setup extractor under a `## Session length`
 heading as "<number> <unit>" (e.g. "15 minutes", "1 hour") or "Not specified"
 (see prompts/user-profile-extraction.md). This module turns that convention into
-a number of minutes and a deterministic time-over flag.
-
-Lesson timing is code-owned state — never inferred by the model (see
-.notes/product-design.md "Lesson prompt architecture"). This module is pure
-Layer A: no I/O, fully unit-testable.
+a number of minutes. Which lengths a learner may ask for, and when time is over, are the
+Session's own rules: see app/learning/domain/session.py. This module is pure: no I/O, fully
+unit-testable.
 """
 
 from __future__ import annotations
@@ -15,12 +13,6 @@ from __future__ import annotations
 import re
 
 DEFAULT_SESSION_MINUTES = 25  # design default when the learner didn't specify
-WIND_DOWN_BUFFER_MINUTES = 3  # enter the closure/wind-down window this early
-
-# Sane bounds for an in-chat session-length change. Anything outside is treated
-# as nonsense ("11 years") and ignored — the stored length is left unchanged.
-MIN_SESSION_MINUTES = 5
-MAX_SESSION_MINUTES = 180
 
 # Broad, inclusive pre-filter: does the learner's message even mention duration?
 # It deliberately over-matches (units, bare numbers, adjustment words) so we
@@ -77,35 +69,17 @@ def mentions_duration(text: str | None) -> bool:
     return _DURATION_HINT_RE.search(text) is not None
 
 
-def parse_extracted_minutes(
-    raw: str | None,
-    low: int = MIN_SESSION_MINUTES,
-    high: int = MAX_SESSION_MINUTES,
-) -> int | None:
-    """Validate the extractor's output into a sane new length, or None for no change.
+def parse_extracted_minutes(raw: str | None) -> int | None:
+    """Read the number of minutes in the extractor's output, or None if it holds none.
 
-    The model returns a bare integer or "NONE". Anything that isn't an integer
-    inside [low, high] — "NONE", prose, or a nonsensical value like 660 — yields
-    None, meaning the stored session length is left unchanged.
+    The model returns a bare integer or "NONE". Anything that doesn't start with an
+    integer, such as "NONE" or prose, yields None. Whether the Session accepts the
+    number is for Session.change_length to decide.
     """
     if not raw:
         return None
     token = raw.strip().split()[0] if raw.strip() else ""
     try:
-        minutes = int(token)
+        return int(token)
     except ValueError:
         return None
-    return minutes if low <= minutes <= high else None
-
-
-def is_time_over(
-    elapsed_minutes: float,
-    session_length_minutes: int,
-    buffer_minutes: int = WIND_DOWN_BUFFER_MINUTES,
-) -> bool:
-    """True once the session has entered its wind-down window.
-
-    The window opens `buffer_minutes` before the configured length so the tutor
-    can wrap up gracefully rather than cut off at the hard limit.
-    """
-    return elapsed_minutes >= max(0, session_length_minutes - buffer_minutes)
