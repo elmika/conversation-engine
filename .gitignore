@@ -21,3 +21,6 @@ docs/deploy-plan.md
 docs/pilot-readiness-build-plan.md
 docs/socratic-tutor-plan.md
 docs/diagrams/
+
+# mutmut working copy (make mutation)
+mutants/

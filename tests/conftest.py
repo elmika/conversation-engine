@@ -95,6 +95,30 @@ def _bypass_consent_gate():
     app.dependency_overrides.pop(require_consent, None)
 
 
+_ALL_TABLES_SQL = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _start_session_with_empty_db():
+    """Start every pytest session on an empty database, as a fresh process does.
+
+    The in-memory engine is a module global, so when one process runs the suite
+    twice (mutmut's stats run, then its clean run), rows from the first session
+    (e.g. prompts created with fixed slugs) would make the second one fail with
+    409s. A fresh process has no engine yet: nothing to do. Seeded prompts come
+    back on the next app lifespan start.
+    """
+    from app.infra.persistence import db
+
+    if db._engine is not None:
+        with db._engine.connect() as conn:
+            tables = conn.execute(text(_ALL_TABLES_SQL)).scalars()
+            for table in list(tables):
+                conn.execute(text(f'DELETE FROM "{table}"'))
+            conn.commit()
+    yield
+
+
 @pytest.fixture(autouse=True)
 def reset_conversations():
     """Delete all conversations (and cascading messages/runs) between tests.
