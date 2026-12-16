@@ -15,6 +15,7 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
+from app.learning.closure_continuation import mentions_continue_intent
 from app.learning.flow_orchestrator import LearningFlowOrchestrator
 
 TEST_USER = "test-user"
@@ -184,6 +185,36 @@ def test_resume_from_closure_unlatches_and_extends_on_continue_intent(uow_factor
     assert conv["objective_met"] is False
     assert conv["session_length_minutes"] == 130  # 120 + CONTINUE_EXTENSION_MINUTES(10)
     assert len(llm.complete_calls) == 1
+
+
+@pytest.mark.parametrize("reply", [None, ""])
+def test_an_empty_reply_never_asks_to_keep_going(reply):
+    assert mentions_continue_intent(reply) is False
+
+
+def test_keep_going_check_asks_the_pinned_model_about_the_closure_reply(uow_factory):
+    # ADR 0004: the check runs on its prompt's recorded model, over just the Closure
+    # message and the learner's answer to it, as an assistant/user pair.
+    _seed_closure_turn(
+        uow_factory,
+        objective_met=True,
+        session_length_minutes=120,
+        learner_reply="actually can we keep going, I want to cover more",
+    )
+    llm = FakeLLM(complete_text="YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.complete_calls == [
+        (
+            "CONTINUE?",
+            [
+                {"role": "assistant", "content": "closure invite — click End Session"},
+                {"role": "user", "content": "actually can we keep going, I want to cover more"},
+            ],
+            "gpt-5.4-nano",
+        )
+    ]
 
 
 def test_resume_from_closure_noop_when_model_says_no(uow_factory):

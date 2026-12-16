@@ -11,10 +11,27 @@ other prompt uses (prompts/progress-wrap-up.md), which is what these tests
 pin down.
 """
 
+import re
+import time
+from datetime import datetime, timezone
 from pathlib import Path
+
+import pytest
 
 from app.application.ports import LLMResult
 from app.learning.progress_synthesis import synthesise_progress
+
+
+@pytest.fixture(autouse=True)
+def _run_in_tmp_path(tmp_path: Path, monkeypatch) -> None:
+    """Run each test from its own tmp_path, so a relative path never outlives the test.
+
+    Under mutmut, a mutant that copies the progress file to str(None) leaves a file
+    named "None" (holding "original") in the shared working directory. The mutant that
+    copies *from* str(None) then archived that file and survived, depending on which
+    of the two ran first.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 class FakePromptRepo:
@@ -110,6 +127,74 @@ def test_archives_previous_version_before_overwriting(tmp_path: Path) -> None:
     assert archived[0].read_text(encoding="utf-8") == "original"
 
 
+def test_the_session_transcript_goes_to_the_wrap_up_model(tmp_path: Path) -> None:
+    prompt_repo = FakePromptRepo(
+        {"progress-wrap-up": {"slug": "progress-wrap-up", "system_prompt": "go", "model": None}}
+    )
+    llm = RecordingLLM("new progress")
+    transcript = [{"role": "assistant", "content": "Q"}, {"role": "user", "content": "A"}]
+
+    synthesise_progress(
+        messages=transcript,
+        slot_resolver=FakeSlotResolver(""),
+        llm=llm,
+        prompt_repo=prompt_repo,
+        sections_dir=str(tmp_path),
+        wrap_up_model="gpt-5.6-luna",
+        user_id="user-1",
+    )
+
+    assert llm.calls == [("go", transcript, "gpt-5.6-luna")]
+
+
+def test_archive_is_named_with_a_utc_timestamp(tmp_path: Path, monkeypatch) -> None:
+    # Whatever the server's timezone: here 9 hours ahead of UTC.
+    monkeypatch.setenv("TZ", "JST-9")  # POSIX form: needs no tzdata in the image
+    time.tzset()
+    try:
+        prompt_repo = FakePromptRepo(
+            {"progress-wrap-up": {"slug": "progress-wrap-up", "system_prompt": "go", "model": None}}
+        )
+        (tmp_path / "progress").mkdir()
+        (tmp_path / "progress" / "user-1.md").write_text("original", encoding="utf-8")
+        before = datetime.now(timezone.utc).replace(microsecond=0)
+
+        synthesise_progress(
+            messages=[],
+            slot_resolver=FakeSlotResolver("original"),
+            llm=RecordingLLM("new"),
+            prompt_repo=prompt_repo,
+            sections_dir=str(tmp_path),
+            wrap_up_model="gpt-5.6-luna",
+            user_id="user-1",
+        )
+        after = datetime.now(timezone.utc)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+    [archived] = (tmp_path / "progress").glob("user-1-*.md")
+    stamp = re.fullmatch(r"user-1-(\d{8}T\d{6})Z\.md", archived.name)
+    assert stamp, archived.name
+    archived_at = datetime.strptime(stamp.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+    assert before <= archived_at <= after
+
+
+def test_missing_prompt_is_logged_as_an_error(tmp_path: Path, caplog) -> None:
+    # The only trace of the 2026-09-18 production bug: it must stay an ERROR naming the prompt.
+    synthesise_progress(
+        messages=[],
+        slot_resolver=FakeSlotResolver(""),
+        llm=RecordingLLM("unused"),
+        prompt_repo=FakePromptRepo({}),
+        sections_dir=str(tmp_path),
+        wrap_up_model="gpt-5.6-luna",
+        user_id="user-1",
+    )
+    assert [r.levelname for r in caplog.records] == ["ERROR"]
+    assert "progress-wrap-up prompt not found" in caplog.records[0].getMessage()
+
+
 def test_missing_prompt_leaves_progress_file_unchanged(tmp_path: Path) -> None:
     """The exact production failure mode: no 'progress-wrap-up' prompt registered.
 
@@ -141,7 +226,8 @@ def test_real_progress_wrap_up_prompt_is_seeded() -> None:
     {{progress}} tag — this is what the DB-seeding startup step loads from."""
     import re
 
-    content = Path("prompts/progress-wrap-up.md").read_text(encoding="utf-8")
+    prompt_file = Path(__file__).resolve().parents[1] / "prompts" / "progress-wrap-up.md"
+    content = prompt_file.read_text(encoding="utf-8")
     assert content.startswith("---\n")
     assert re.search(r"^model:\s*\S+", content, re.MULTILINE)
     assert "{{progress}}" in content

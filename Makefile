@@ -1,4 +1,4 @@
-.PHONY: hooks merge up down build test test-backend test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
+.PHONY: hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
 
 IMAGE := conversation-engine
 
@@ -22,7 +22,11 @@ test: test-backend test-frontend ## Run all tests
 
 test-backend: ## Run backend tests (builds image first)
 	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE) python -m pytest -v
+	docker run --rm $(IMAGE) python -m pytest -q
+
+mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it against the 85% bar (scripts/mutation_score.py)
+	docker build -t $(IMAGE) .
+	time docker run --rm $(IMAGE) sh -c 'mutmut run --max-children 4 > /tmp/mutmut-run.log 2>&1 || { tail -40 /tmp/mutmut-run.log; exit 1; }; python scripts/mutation_score.py'
 
 test-frontend: ## Run frontend tests
 	docker compose run --rm frontend pnpm test

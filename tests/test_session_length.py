@@ -36,12 +36,15 @@ class TestParseSessionLength:
             ("2 hours", 120),
             ("1.5 hours", 90),
             ("1 hr", 60),
+            ("1 minute", 1),
         ],
     )
     def test_parses_number_and_unit(self, value, expected):
         assert parse_session_length_minutes(_PROFILE.format(value=value)) == expected
 
-    @pytest.mark.parametrize("value", ["Not specified", "Not yet provided.", "whenever"])
+    @pytest.mark.parametrize(
+        "value", ["Not specified", "Not yet provided.", "whenever", "0 minutes"]
+    )
     def test_unparseable_value_falls_back_to_default(self, value):
         assert parse_session_length_minutes(_PROFILE.format(value=value)) == DEFAULT_SESSION_MINUTES
 

@@ -197,6 +197,63 @@ def test_no_module_checklist_section_leaves_checklist_none(tmp_path) -> None:
     assert all(m["checklist"] is None for m in summary["modules"])
 
 
+class _Sections:
+    """SlotResolver over in-memory section contents (None = no such section)."""
+
+    def __init__(self, course=None, progress=None) -> None:
+        self._sections = {"course": course, "progress": progress}
+
+    def resolve(self, tag):
+        return self._sections.get(tag)
+
+
+def test_no_course_and_no_progress_gives_an_empty_summary() -> None:
+    assert build_session_summary(_Sections()) == {
+        "course_name": None,
+        "modules": [],
+        "next_step": None,
+    }
+
+
+def test_course_name_needs_a_level_one_heading_on_the_first_line() -> None:
+    course = "Pandas notes\n# Course: Not the title\n\n1. Module one\n"
+    assert build_session_summary(_Sections(course=course))["course_name"] is None
+
+
+def test_next_step_is_the_current_state_without_bullets() -> None:
+    progress = (
+        "## Progress - Current state\n"
+        "- Module 1 is done.\n"
+        "* Next, we'll continue Module 2 with joins.\n"
+        "\n"
+        "Plain line kept as is.\n"
+        "## Later section\nignored\n"
+    )
+    summary = build_session_summary(_Sections(course=COURSE, progress=progress))
+    assert summary["next_step"] == (
+        "Module 1 is done.\nNext, we'll continue Module 2 with joins.\nPlain line kept as is."
+    )
+
+
+def test_next_module_sentence_is_matched_whatever_its_case() -> None:
+    # The fallback (highest "Module N") would say 3 here; the sentence says 2.
+    progress = "## Progress - Current state\nnext, we'll continue module 2, then Module 3.\n"
+    summary = build_session_summary(_Sections(course=COURSE, progress=progress))
+    assert [m["status"] for m in summary["modules"]] == ["done", "current", "upcoming"]
+
+
+def test_checklist_accepts_an_upper_case_done_mark() -> None:
+    progress = (
+        "## Progress - Current state\n- Begin Module 1.\n\n"
+        "## Module checklist\n\nModule 1\n- [X] What AI tools are\n- [ ] Where they're reliable\n"
+    )
+    summary = build_session_summary(_Sections(course=COURSE, progress=progress))
+    assert summary["modules"][0]["checklist"] == [
+        {"title": "What AI tools are", "done": True},
+        {"title": "Where they're reliable", "done": False},
+    ]
+
+
 def test_module_titles_keep_markdown_bold_for_frontend_rendering(tmp_path) -> None:
     course = """# Course: Pandas
 

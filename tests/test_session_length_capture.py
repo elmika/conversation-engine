@@ -146,3 +146,58 @@ def test_non_lesson_conversation_is_skipped(uow_factory):
     _service(uow_factory, llm).after_turn(CID)
     assert _stored_length(uow_factory) is None
     assert llm.calls == []
+
+
+class _ProfileResolver:
+    """Resolves only the {{user}} section, to a profile with a session length."""
+
+    def resolve(self, tag: str):
+        return "## Session length\n45 minutes\n" if tag == "user" else None
+
+
+def _orchestrator(uow_factory, resolver) -> LearningFlowOrchestrator:
+    return LearningFlowOrchestrator(
+        uow_factory, RecordingLLM(""), FakePromptRepo({}), resolver, TEST_USER
+    )
+
+
+def test_lesson_session_length_is_seeded_from_the_learners_profile(uow_factory):
+    flow = _orchestrator(uow_factory, _ProfileResolver())
+    assert flow.initial_session_length_minutes("course-session-init") == 45
+
+
+@pytest.mark.parametrize("flow_slug", [None, "", "user-profile-collection", "some-admin-prompt"])
+def test_non_lesson_conversations_get_no_session_length(uow_factory, flow_slug):
+    flow = _orchestrator(uow_factory, _ProfileResolver())
+    assert flow.initial_session_length_minutes(flow_slug) is None
+
+
+def test_extraction_asks_the_pinned_model_about_the_last_exchange_only(uow_factory):
+    # ADR 0004: each prompt runs on its own recorded model. The extractor sees only
+    # the last tutor message and the learner's reply to it, as an assistant/user pair.
+    with uow_factory() as uow:
+        uow.repo.create_conversation_with_id(
+            CID, user_id=TEST_USER, prompt_slug="course-session-init", session_length_minutes=15
+        )
+        for role, content in [
+            ("assistant", "Welcome back!"),
+            ("user", "hi, I have 20 minutes"),
+            ("assistant", "I've got you down for 15 min — work today?"),
+            ("user", "let's do 30 today"),
+        ]:
+            uow.repo.append_message(CID, role, content)
+        uow.commit()
+    llm = RecordingLLM("30")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.calls == [
+        (
+            "extract",
+            [
+                {"role": "assistant", "content": "I've got you down for 15 min — work today?"},
+                {"role": "user", "content": "let's do 30 today"},
+            ],
+            "gpt-5.4-nano",
+        )
+    ]

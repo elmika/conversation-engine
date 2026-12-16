@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Optional
 from unittest.mock import patch
 
@@ -25,16 +26,17 @@ ADMIN_HEADERS = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
 
 
 class FakeLLM:
-    """Test double for LLMPort — never constructs an OpenAI client or hits the network.
+    """Test double for LLMPort — never constructs a provider client or hits the network.
 
-    The lifespan builds this instead of OpenAILLMAdapter under test (see
-    _no_real_llm_in_tests), so the suite needs no OPENAI_API_KEY and never talks
-    to an external service. Tests that assert on specific model output override
-    `get_llm` with their own mock; this fake just lets the app boot and serves
-    tests that don't care what the model returns.
+    The lifespan builds this instead of OpenAILLMAdapter and AnthropicLLMAdapter
+    under test (see _no_real_llm_in_tests), so the suite needs no OPENAI_API_KEY
+    or ANTHROPIC_API_KEY and never talks to an external service. Tests that
+    assert on specific model output override `get_llm` with their own mock; this
+    fake just lets the app boot and serves tests that don't care what the model
+    returns.
     """
 
-    def __init__(self, settings: object = None) -> None:  # matches OpenAILLMAdapter(settings)
+    def __init__(self, settings: object = None) -> None:  # matches <Provider>LLMAdapter(settings)
         pass
 
     def complete(
@@ -65,14 +67,17 @@ class FakeLLM:
 
 @pytest.fixture(autouse=True, scope="session")
 def _no_real_llm_in_tests():
-    """Make the app lifespan build a FakeLLM instead of the real OpenAI adapter.
+    """Make the app lifespan build a FakeLLM for every provider (OpenAI and Anthropic).
 
-    Keeps unit tests off the external service: no credentials required, no
-    network. Production is unaffected — it still builds OpenAILLMAdapter and
-    fails fast on a missing key.
+    Keeps unit tests off the external services: no credentials required, no
+    network. Production is unaffected — it still builds the real adapters.
+    tests/test_no_real_llm.py fails if a provider is ever left real.
     """
-    with patch("app.main.OpenAILLMAdapter", FakeLLM):
-        yield
+    with (
+        patch("app.main.OpenAILLMAdapter", FakeLLM),
+        patch("app.main.AnthropicLLMAdapter", FakeLLM),
+    ):
+        yield FakeLLM
 
 
 # Imported after the env defaults above, so they are set before any app module loads.
@@ -91,24 +96,55 @@ def _bypass_consent_gate():
     app.dependency_overrides.pop(require_consent, None)
 
 
+_ALL_TABLES_SQL = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _start_session_with_empty_db():
+    """Start every pytest session on an empty database, as a fresh process does.
+
+    The in-memory engine is a module global, so when one process runs the suite
+    twice (mutmut's stats run, then its clean run), rows from the first session
+    (e.g. prompts created with fixed slugs) would make the second one fail with
+    409s. A fresh process has no engine yet: nothing to do. Seeded prompts come
+    back on the next app lifespan start.
+    """
+    from app.infra.persistence import db
+
+    if db._engine is not None:
+        with db._engine.connect() as conn:
+            tables = conn.execute(text(_ALL_TABLES_SQL)).scalars()
+            for table in list(tables):
+                conn.execute(text(f'DELETE FROM "{table}"'))
+            conn.commit()
+    yield
+
+
 @pytest.fixture(autouse=True)
 def reset_conversations():
-    """Delete all conversations (and cascading messages/runs) between tests.
+    """Delete all conversations (and cascading messages/runs) between tests, and
+    put the prompts back to the seeded set.
 
     The in-memory DB is shared across all tests via StaticPool. Without this cleanup,
     an active conversation created in one test blocks new-conversation creation in the next
-    (only one active conversation is allowed at a time).
+    (only one active conversation is allowed at a time), and a prompt one test creates
+    or edits would still be there in the next.
     """
     yield
     try:
-        from app.infra.persistence.db import get_engine
+        from app.infra.persistence import db
+        from app.infra.prompt_seeder import seed_prompts_from_directory
+        from app.settings import Settings
 
-        engine = get_engine()
+        engine = db.get_engine()
         with engine.connect() as conn:
             conn.execute(text("DELETE FROM runs"))
             conn.execute(text("DELETE FROM messages"))
             conn.execute(text("DELETE FROM conversations"))
+            conn.execute(text("DELETE FROM prompts"))
             conn.commit()
+        with db.SessionLocal() as session:
+            seed_prompts_from_directory(Path(Settings().prompts_dir), session)
     except Exception:
         pass  # Engine not yet initialised in very early tests — safe to ignore
 

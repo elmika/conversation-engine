@@ -169,3 +169,15 @@ def test_get_returns_none_for_another_users_session():
     store = UnitOfWorkStore()
     store.add("s1", length=25, user_id="someone-else")
     assert store.sessions.get("s1") is None
+
+
+def test_a_record_without_a_start_or_an_id_builds_a_session_that_never_closes_on_time():
+    session = session_from_record(None, None)
+    assert (session.id, session.started_at, session.length_minutes) == ("", None, None)
+    assert session.phase_at(START) is Phase.CORE
+
+
+def test_a_start_without_a_timezone_is_read_as_utc():
+    # SQLite drops the timezone of a stored datetime.
+    session = session_from_record({"id": "s1"}, START.replace(tzinfo=None))
+    assert session.started_at == START

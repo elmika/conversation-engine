@@ -77,6 +77,10 @@ commit SHAs (tag in a trailing comment). SonarCloud flagged all three gaps (2026
 from Dependabot (`.github/dependabot.yml`): weekly PRs for actions, uv and npm (minor + patch grouped, each major on its own), 14-day cooldown.
 Docker base images aren't covered. Bump those by hand, in sync with CI.
 
+**Starting a branch:** `git fetch`, then `git switch -c <branch> --no-track origin/<base>`. Without
+`--no-track` the new branch tracks `<base>`, and a plain `git push` from it targets the base branch.
+The user's first push is then `git push -u origin <branch>`.
+
 **Merging into `main`:** `main` is protected on GitHub. It only changes through a PR whose Backend,
 Frontend and SonarCloud checks passed, the branch must be up to date with `main`, merges are merge commits
 only, and admins aren't exempt. A local `git merge` + `git push origin main` is rejected. Use

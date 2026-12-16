@@ -21,6 +21,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "import-linter>=2.5.2",
+    "mutmut==3.10.0 ; python_full_version >= '3.10'",
     "pytest>=8.0",
     "pytest-asyncio>=0.24.0",
     "ruff==0.17.6",
@@ -38,6 +39,12 @@ packages = ["app"]
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+# Mutation testing (`make mutation`, runs inside the test image). Scope: the learning module.
+# The rest of app/ and what the tests read (prompts/, scripts/) are copied unmutated into mutants/.
+[tool.mutmut]
+source_paths = ["app/learning/"]
+also_copy = ["app/", "prompts/", "scripts/"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
