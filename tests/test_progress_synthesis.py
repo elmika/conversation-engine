@@ -226,7 +226,8 @@ def test_real_progress_wrap_up_prompt_is_seeded() -> None:
     {{progress}} tag — this is what the DB-seeding startup step loads from."""
     import re
 
-    content = Path("prompts/progress-wrap-up.md").read_text(encoding="utf-8")
+    prompt_file = Path(__file__).resolve().parents[1] / "prompts" / "progress-wrap-up.md"
+    content = prompt_file.read_text(encoding="utf-8")
     assert content.startswith("---\n")
     assert re.search(r"^model:\s*\S+", content, re.MULTILINE)
     assert "{{progress}}" in content
