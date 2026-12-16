@@ -75,6 +75,88 @@ def test_complete_setup_user_file_written_last(tmp_path, monkeypatch) -> None:
     assert not (tmp_path / "user" / "u1.md").exists()  # has_profile stays false → retryable
 
 
+_SETUP_MESSAGES = [{"role": "user", "content": "hi"}]
+
+
+class _PinnedPromptRepo:
+    """Only the two extraction prompts exist, each pinned to its own model (ADR 0004)."""
+
+    def __init__(self, missing: str | None = None) -> None:
+        self._prompts = {
+            slug: {"slug": slug, "system_prompt": f"sys-{slug}", "model": f"model-{slug}"}
+            for slug in ("user-profile-extraction", "course-outline-extraction")
+            if slug != missing
+        }
+
+    def get_prompt(self, slug: str):
+        return self._prompts.get(slug)
+
+
+class _RecordingLLM:
+    def __init__(self, fail: bool = False, prefix: str = "extracted") -> None:
+        self.fail = fail
+        self.prefix = prefix
+        self.calls: list = []
+
+    def complete(self, instructions, messages, model=None) -> dict:
+        self.calls.append((instructions, messages, model))
+        if self.fail:
+            raise RuntimeError("provider down")
+        text = f"{self.prefix}-{len(self.calls)}"
+        return {"text": text, "model": "m", "ttfb_ms": 1, "total_ms": 1}
+
+
+def test_complete_setup_runs_each_extraction_on_its_pinned_model(tmp_path) -> None:
+    llm = _RecordingLLM()
+    complete_setup(_SETUP_MESSAGES, _PinnedPromptRepo(), llm, str(tmp_path), "u1")
+    assert llm.calls == [
+        ("sys-user-profile-extraction", _SETUP_MESSAGES, "model-user-profile-extraction"),
+        ("sys-course-outline-extraction", _SETUP_MESSAGES, "model-course-outline-extraction"),
+    ]
+
+
+@pytest.mark.parametrize("missing", ["user-profile-extraction", "course-outline-extraction"])
+def test_complete_setup_names_a_missing_extraction_prompt(tmp_path, missing) -> None:
+    llm = _RecordingLLM()
+    with pytest.raises(SetupCompletionError, match=f"Extraction prompt '{missing}' not found"):
+        complete_setup(_SETUP_MESSAGES, _PinnedPromptRepo(missing), llm, str(tmp_path), "u1")
+    assert llm.calls == []  # checked before any extraction runs
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_complete_setup_extraction_failure_writes_nothing(tmp_path) -> None:
+    with pytest.raises(SetupCompletionError, match="Extraction LLM call failed: provider down"):
+        complete_setup(
+            _SETUP_MESSAGES, _PinnedPromptRepo(), _RecordingLLM(fail=True), str(tmp_path), "u1"
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_complete_setup_creates_a_missing_sections_dir(tmp_path) -> None:
+    sections = tmp_path / "not" / "yet" / "there"
+    complete_setup(_SETUP_MESSAGES, _PinnedPromptRepo(), _RecordingLLM(), str(sections), "u1")
+    assert (sections / "user" / "u1.md").read_text() == "extracted-1"
+    assert (sections / "course" / "u1.md").read_text() == "extracted-2"
+    assert (sections / "progress" / "u1.md").exists()
+
+
+def test_complete_setup_can_be_retried_over_existing_files(tmp_path) -> None:
+    complete_setup(_SETUP_MESSAGES, _PinnedPromptRepo(), _RecordingLLM(), str(tmp_path), "u1")
+    retry = _RecordingLLM(prefix="retried")
+    complete_setup(_SETUP_MESSAGES, _PinnedPromptRepo(), retry, str(tmp_path), "u1")
+    assert (tmp_path / "user" / "u1.md").read_text() == "retried-1"
+    assert (tmp_path / "course" / "u1.md").read_text() == "retried-2"
+
+
+def test_complete_setup_write_failure_is_reported(tmp_path, monkeypatch) -> None:
+    def fail(path, content):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sc, "_atomic_write", fail)
+    with pytest.raises(SetupCompletionError, match="Failed to write section files: disk full"):
+        complete_setup(_SETUP_MESSAGES, _PinnedPromptRepo(), _RecordingLLM(), str(tmp_path), "u1")
+
+
 def test_atomic_write_leaves_no_temp_file(tmp_path) -> None:
     target = tmp_path / "x.md"
     sc._atomic_write(target, "content")

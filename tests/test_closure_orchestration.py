@@ -186,6 +186,31 @@ def test_resume_from_closure_unlatches_and_extends_on_continue_intent(uow_factor
     assert len(llm.complete_calls) == 1
 
 
+def test_keep_going_check_asks_the_pinned_model_about_the_closure_reply(uow_factory):
+    # ADR 0004: the check runs on its prompt's recorded model, over just the Closure
+    # message and the learner's answer to it, as an assistant/user pair.
+    _seed_closure_turn(
+        uow_factory,
+        objective_met=True,
+        session_length_minutes=120,
+        learner_reply="actually can we keep going, I want to cover more",
+    )
+    llm = FakeLLM(complete_text="YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.complete_calls == [
+        (
+            "CONTINUE?",
+            [
+                {"role": "assistant", "content": "closure invite — click End Session"},
+                {"role": "user", "content": "actually can we keep going, I want to cover more"},
+            ],
+            "gpt-5.4-nano",
+        )
+    ]
+
+
 def test_resume_from_closure_noop_when_model_says_no(uow_factory):
     # Contains a pre-filter hint word ("actually") but isn't really asking to
     # continue — proves the model call, not just the pre-filter, decides.

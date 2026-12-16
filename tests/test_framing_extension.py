@@ -124,6 +124,32 @@ def test_extends_framing_when_reply_did_not_answer(uow_factory):
     assert len(llm.complete_calls) == 1
 
 
+def test_framing_check_asks_the_pinned_model_about_the_last_exchange_only(uow_factory):
+    # ADR 0004: the check runs on its prompt's recorded model, over just the pending
+    # framing question and the learner's reply to it, as an assistant/user pair.
+    _seed(
+        uow_factory,
+        exchanges=[
+            ("What's your name?", "I'm Mik"),
+            ("What do you do for work?", "What skill are you talking about?"),
+        ],
+    )
+    llm = FakeLLM(complete_text="YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.complete_calls == [
+        (
+            "ANSWERED?",
+            [
+                {"role": "assistant", "content": "What do you do for work?"},
+                {"role": "user", "content": "What skill are you talking about?"},
+            ],
+            "gpt-5.4-nano",
+        )
+    ]
+
+
 def test_no_extension_when_reply_answered_normally(uow_factory):
     _seed(
         uow_factory,
@@ -206,6 +232,59 @@ def test_synchronous_check_catches_a_detour_landing_on_the_threshold_turn_itself
         uow.commit()
 
     assert effective_slug == "user-profile-collection"  # stayed on FRAMING, not OUTLINE
+    assert _conv(uow_factory)["framing_turns_required"] == FRAMING_TURNS + 1
+    assert llm.complete_calls == [
+        (
+            "ANSWERED?",
+            [
+                {"role": "assistant", "content": "What made you want to explore this skill?"},
+                {"role": "user", "content": "What skill are you referring to?"},
+            ],
+            "gpt-5.4-nano",
+        )
+    ]
+
+
+def _threshold_detour(uow_factory) -> tuple[LearningFlowOrchestrator, list, list]:
+    """Three framing answers stored; the 4th (threshold) reply is a detour the model rejects."""
+    _seed(
+        uow_factory,
+        exchanges=[
+            ("What's your name?", "Bubi"),
+            ("What do you do for work?", "travel agent"),
+            ("What made you want to explore this skill?", "career growth"),
+        ],
+    )
+    flow = LearningFlowOrchestrator(
+        uow_factory, FakeLLM(complete_text="NO"), FakePromptRepo(), _NullResolver(), TEST_USER
+    )
+    with uow_factory() as uow:
+        history = uow.repo.get_messages(CID, TEST_USER)
+    return flow, history, [{"role": "user", "content": "What skill?"}]
+
+
+def test_threshold_extension_is_part_of_the_callers_transaction(uow_factory):
+    # With the caller's unit of work, the write commits or rolls back with the turn.
+    flow, history, pending = _threshold_detour(uow_factory)
+    with uow_factory() as uow:
+        conv_meta = uow.repo.get_conversation(CID, TEST_USER)
+        flow.resolve_effective_prompt(
+            conv_meta["prompt_slug"], conv_meta, None, history, pending, uow=uow
+        )
+        uow.rollback()
+
+    assert _conv(uow_factory)["framing_turns_required"] is None
+
+
+def test_threshold_extension_commits_on_its_own_without_a_callers_transaction(uow_factory):
+    flow, history, pending = _threshold_detour(uow_factory)
+    conv_meta = _conv(uow_factory)
+
+    effective_slug = flow.resolve_effective_prompt(
+        conv_meta["prompt_slug"], conv_meta, None, history, pending
+    )
+
+    assert effective_slug == "user-profile-collection"
     assert _conv(uow_factory)["framing_turns_required"] == FRAMING_TURNS + 1
 
 

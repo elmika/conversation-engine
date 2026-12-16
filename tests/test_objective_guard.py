@@ -6,7 +6,7 @@ In-memory repo + fakes, no network.
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -130,6 +130,37 @@ def test_guard_latches_objective_when_yes(uow_factory):
     _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is True
     assert len(llm.calls) == 1
+
+
+def test_guard_asks_the_pinned_model_over_the_recent_transcript(uow_factory, monkeypatch):
+    # ADR 0004: the guard runs on its prompt's recorded model. It sees the last 12
+    # messages, and its {{time:*}} tags are anchored to when the Session started.
+    monkeypatch.setitem(
+        _PROMPTS["lesson-objective-complete"],
+        "system_prompt",
+        "GUARD since {{time:conversation-start}}",
+    )
+    _seed(uow_factory, user_turns=8)  # 17 messages: more than the guard's window
+    started = datetime.now(timezone.utc) - timedelta(minutes=2)  # still in Core of 8 min
+    with uow_factory() as uow:
+        uow._session.execute(
+            text("UPDATE conversations SET created_at = :t WHERE id = :id"),
+            {"t": started.replace(tzinfo=None), "id": CID},
+        )
+        uow.commit()
+        all_messages = uow.repo.get_messages(CID, TEST_USER)
+    llm = RecordingLLM("YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.calls == [
+        (
+            f"GUARD since {started:%Y-%m-%d %H:%M} UTC",
+            all_messages[-12:],
+            "gpt-5.4-nano",
+        )
+    ]
+    assert all_messages[-12:] != all_messages  # the window really cuts the transcript
 
 
 def test_guard_no_keeps_objective_unmet(uow_factory):
