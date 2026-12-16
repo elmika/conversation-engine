@@ -25,16 +25,17 @@ ADMIN_HEADERS = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
 
 
 class FakeLLM:
-    """Test double for LLMPort — never constructs an OpenAI client or hits the network.
+    """Test double for LLMPort — never constructs a provider client or hits the network.
 
-    The lifespan builds this instead of OpenAILLMAdapter under test (see
-    _no_real_llm_in_tests), so the suite needs no OPENAI_API_KEY and never talks
-    to an external service. Tests that assert on specific model output override
-    `get_llm` with their own mock; this fake just lets the app boot and serves
-    tests that don't care what the model returns.
+    The lifespan builds this instead of OpenAILLMAdapter and AnthropicLLMAdapter
+    under test (see _no_real_llm_in_tests), so the suite needs no OPENAI_API_KEY
+    or ANTHROPIC_API_KEY and never talks to an external service. Tests that
+    assert on specific model output override `get_llm` with their own mock; this
+    fake just lets the app boot and serves tests that don't care what the model
+    returns.
     """
 
-    def __init__(self, settings: object = None) -> None:  # matches OpenAILLMAdapter(settings)
+    def __init__(self, settings: object = None) -> None:  # matches <Provider>LLMAdapter(settings)
         pass
 
     def complete(
@@ -65,14 +66,17 @@ class FakeLLM:
 
 @pytest.fixture(autouse=True, scope="session")
 def _no_real_llm_in_tests():
-    """Make the app lifespan build a FakeLLM instead of the real OpenAI adapter.
+    """Make the app lifespan build a FakeLLM for every provider (OpenAI and Anthropic).
 
-    Keeps unit tests off the external service: no credentials required, no
-    network. Production is unaffected — it still builds OpenAILLMAdapter and
-    fails fast on a missing key.
+    Keeps unit tests off the external services: no credentials required, no
+    network. Production is unaffected — it still builds the real adapters.
+    tests/test_no_real_llm.py fails if a provider is ever left real.
     """
-    with patch("app.main.OpenAILLMAdapter", FakeLLM):
-        yield
+    with (
+        patch("app.main.OpenAILLMAdapter", FakeLLM),
+        patch("app.main.AnthropicLLMAdapter", FakeLLM),
+    ):
+        yield FakeLLM
 
 
 # Imported after the env defaults above, so they are set before any app module loads.

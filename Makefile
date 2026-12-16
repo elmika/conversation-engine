@@ -22,7 +22,7 @@ test: test-backend test-frontend ## Run all tests
 
 test-backend: ## Run backend tests (builds image first)
 	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE) python -m pytest -v
+	docker run --rm $(IMAGE) python -m pytest -q
 
 test-frontend: ## Run frontend tests
 	docker compose run --rm frontend pnpm test
