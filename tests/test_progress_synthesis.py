@@ -16,8 +16,22 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from app.application.ports import LLMResult
 from app.learning.progress_synthesis import synthesise_progress
+
+
+@pytest.fixture(autouse=True)
+def _run_in_tmp_path(tmp_path: Path, monkeypatch) -> None:
+    """Run each test from its own tmp_path, so a relative path never outlives the test.
+
+    Under mutmut, a mutant that copies the progress file to str(None) leaves a file
+    named "None" (holding "original") in the shared working directory. The mutant that
+    copies *from* str(None) then archived that file and survived, depending on which
+    of the two ran first.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 class FakePromptRepo:

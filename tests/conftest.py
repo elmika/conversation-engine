@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Optional
 from unittest.mock import patch
 
@@ -121,22 +122,29 @@ def _start_session_with_empty_db():
 
 @pytest.fixture(autouse=True)
 def reset_conversations():
-    """Delete all conversations (and cascading messages/runs) between tests.
+    """Delete all conversations (and cascading messages/runs) between tests, and
+    put the prompts back to the seeded set.
 
     The in-memory DB is shared across all tests via StaticPool. Without this cleanup,
     an active conversation created in one test blocks new-conversation creation in the next
-    (only one active conversation is allowed at a time).
+    (only one active conversation is allowed at a time), and a prompt one test creates
+    or edits would still be there in the next.
     """
     yield
     try:
-        from app.infra.persistence.db import get_engine
+        from app.infra.persistence import db
+        from app.infra.prompt_seeder import seed_prompts_from_directory
+        from app.settings import Settings
 
-        engine = get_engine()
+        engine = db.get_engine()
         with engine.connect() as conn:
             conn.execute(text("DELETE FROM runs"))
             conn.execute(text("DELETE FROM messages"))
             conn.execute(text("DELETE FROM conversations"))
+            conn.execute(text("DELETE FROM prompts"))
             conn.commit()
+        with db.SessionLocal() as session:
+            seed_prompts_from_directory(Path(Settings().prompts_dir), session)
     except Exception:
         pass  # Engine not yet initialised in very early tests — safe to ignore
 
