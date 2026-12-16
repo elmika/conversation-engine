@@ -37,6 +37,11 @@ class TestPhase:
     def test_time_is_never_over_without_a_start(self):
         assert _session(started_at=None, length_minutes=1).phase_at(_at(600)) is Phase.CORE
 
+    def test_a_session_starts_with_no_time_spent(self):
+        # 4 minutes closes from minute 1: at its start the Session is still in Core.
+        assert _session(length_minutes=4).phase_at(_at(0)) is Phase.CORE
+        assert _session(length_minutes=4).phase_at(_at(-5)) is Phase.CORE
+
     def test_a_clock_behind_the_start_counts_as_no_time_spent(self):
         # A length inside the wind-down window is over from the first minute.
         assert _session(length_minutes=2).phase_at(_at(-5)) is Phase.CLOSURE

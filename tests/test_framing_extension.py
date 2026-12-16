@@ -18,6 +18,7 @@ from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
 from app.learning.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.framing_answer_check import parse_framing_answer_result
 from app.learning.setup_flow import FRAMING_TURNS
 
 TEST_USER = "test-user"
@@ -286,6 +287,116 @@ def test_threshold_extension_commits_on_its_own_without_a_callers_transaction(uo
 
     assert effective_slug == "user-profile-collection"
     assert _conv(uow_factory)["framing_turns_required"] == FRAMING_TURNS + 1
+
+
+@pytest.mark.parametrize(("raw", "answered"), [(None, True), ("", True), (" no.", False)])
+def test_an_empty_verdict_counts_as_answered(raw, answered):
+    # Biased to "answered": only a clear NO buys another framing turn.
+    assert parse_framing_answer_result(raw) is answered
+
+
+def _four_framing_turns() -> tuple[list, list]:
+    history = []
+    for question, answer in [
+        ("What's your name?", "Bubi"),
+        ("What do you do for work?", "travel agent"),
+        ("What made you want to explore this skill?", "career growth"),
+    ]:
+        history += [{"role": "assistant", "content": question}, {"role": "user", "content": answer}]
+    history.append({"role": "assistant", "content": "How long do you have per session?"})
+    return history, [{"role": "user", "content": "20 minutes"}]
+
+
+def test_a_flat_prompt_is_never_run_through_the_setup_phases(uow_factory):
+    llm = FakeLLM(complete_text="NO")
+    flow = LearningFlowOrchestrator(uow_factory, llm, FakePromptRepo(), _NullResolver(), TEST_USER)
+    history, pending = _four_framing_turns()
+
+    slug = flow.resolve_effective_prompt("some-admin-prompt", {}, None, history, pending)
+
+    assert slug == "some-admin-prompt"
+    assert llm.complete_calls == []
+
+
+def test_a_stored_framing_requirement_keeps_the_setup_in_framing(uow_factory):
+    # Framing was extended to 5 turns earlier: the 4th answer doesn't reach the outline.
+    llm = FakeLLM(complete_text="YES")
+    flow = LearningFlowOrchestrator(uow_factory, llm, FakePromptRepo(), _NullResolver(), TEST_USER)
+    history, pending = _four_framing_turns()
+    conv_meta = {"id": CID, "framing_turns_required": FRAMING_TURNS + 1}
+
+    slug = flow.resolve_effective_prompt(
+        "user-profile-collection", conv_meta, None, history, pending
+    )
+
+    assert slug == "user-profile-collection"
+    assert llm.complete_calls == []  # not the threshold turn yet: no check
+
+
+def test_threshold_check_fails_open_when_the_model_call_fails(uow_factory):
+    class BrokenLLM(FakeLLM):
+        def complete(self, instructions, messages, model=None):
+            raise RuntimeError("provider down")
+
+    _seed(uow_factory, exchanges=[])
+    flow = LearningFlowOrchestrator(
+        uow_factory, BrokenLLM(), FakePromptRepo(), _NullResolver(), TEST_USER
+    )
+    history, pending = _four_framing_turns()
+
+    slug = flow.resolve_effective_prompt(
+        "user-profile-collection", {"id": CID}, None, history, pending
+    )
+
+    assert slug == "course-outline-proposal"  # the turn goes on as answered
+    assert _conv(uow_factory)["framing_turns_required"] is None
+
+
+def test_framing_check_fails_open_without_its_prompt(uow_factory, monkeypatch):
+    monkeypatch.delitem(_PROMPTS, "framing-answer-check")
+    _seed(uow_factory, exchanges=[("What's your name?", "What do you mean?")])
+    llm = FakeLLM(complete_text="NO")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert _conv(uow_factory)["framing_turns_required"] is None
+    assert llm.complete_calls == []
+
+
+def test_framing_check_skips_the_model_before_the_learner_has_replied(uow_factory):
+    with uow_factory() as uow:
+        uow.repo.create_conversation_with_id(
+            CID, user_id=TEST_USER, prompt_slug="user-profile-collection"
+        )
+        uow.repo.append_message(CID, "assistant", "Hi! What's your name?")
+        uow.commit()
+    llm = FakeLLM(complete_text="NO")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.complete_calls == []
+
+
+def test_framing_check_sees_an_empty_question_when_the_learner_spoke_first(uow_factory):
+    # Setup conversations open with the learner's message: no tutor question precedes it.
+    with uow_factory() as uow:
+        uow.repo.create_conversation_with_id(
+            CID, user_id=TEST_USER, prompt_slug="user-profile-collection"
+        )
+        uow.repo.append_message(CID, "user", "hi")
+        uow.repo.append_message(CID, "assistant", "Hi! What's your name?")
+        uow.commit()
+    llm = FakeLLM(complete_text="YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.complete_calls == [
+        (
+            "ANSWERED?",
+            [{"role": "assistant", "content": ""}, {"role": "user", "content": "hi"}],
+            "gpt-5.4-nano",
+        )
+    ]
 
 
 def test_synchronous_check_does_not_fire_on_a_legitimate_later_outline_turn(uow_factory):
