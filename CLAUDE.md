@@ -37,8 +37,8 @@ ring pure: `make check-layers`.
 
 Mechanical rules are hooks, tested in `tests/test_claude_hooks.py`: `.claude/hooks/` (PreToolUse)
 and `scripts/git-hooks/pre-push` (ruff, as CI runs it; install once with `make hooks`). The
-PreToolUse hooks match text, not shell syntax: if a commit message or heredoc line trips one, pass
-the text through a file (`git commit -F <file>`).
+PreToolUse hooks match text, not shell syntax, and a denial skips the whole command. Write a commit
+message with the Write tool first, then run `git commit -F <file>` as its own command.
 
 ## Agent skills
 

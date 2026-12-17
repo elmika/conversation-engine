@@ -110,6 +110,66 @@ def test_guard_bash_on_feature_branch(repo, command, decision):
     assert _bash(repo[0], command) == decision
 
 
+PYPROJECT = """\
+[project]
+name = "x"
+dependencies = ["fastapi==1.0"]
+
+[tool.uv]
+no-build = true
+
+[tool.ruff]
+line-length = 100
+"""
+
+
+@pytest.fixture
+def repo_with_pyproject(repo):
+    """The repo with a committed pyproject.toml: dependencies, [tool.uv] and [tool.ruff]."""
+    path, git = repo
+    (path / "pyproject.toml").write_text(PYPROJECT)
+    git("add", "pyproject.toml")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "pyproject")
+    return path, git
+
+
+@pytest.mark.parametrize(
+    "old, new, decision",
+    [
+        # Tool config uv ignores can't move uv.lock: no lockfile needed.
+        ("line-length = 100", "line-length = 120", None),
+        # A dependency or [tool.uv] change still needs uv.lock in the same commit.
+        ('"fastapi==1.0"', '"fastapi==2.0"', "deny"),
+        ("no-build = true", "no-build = false", "deny"),
+    ],
+)
+@pytest.mark.parametrize("pre_staged", [False, True], ids=["added-in-command", "pre-staged"])
+def test_guard_bash_lock_rule_ignores_tool_only_pyproject_changes(
+    repo_with_pyproject, old, new, decision, pre_staged
+):
+    path, git = repo_with_pyproject
+    (path / "pyproject.toml").write_text(PYPROJECT.replace(old, new))
+    if pre_staged:
+        git("add", "pyproject.toml")
+        command = "git commit -m x"
+    else:
+        command = "git add pyproject.toml && git commit -m x"
+    assert _bash(path, command) == decision
+
+
+def test_guard_bash_denial_says_nothing_in_the_command_ran(repo):
+    """A denial skips the whole command, so a file it was writing (a message) never exists."""
+    proc = _run(
+        "guard_bash.py",
+        {
+            "cwd": str(repo[0]),
+            "tool_input": {"command": "printf x > msg.txt && gh pr create --title t"},
+        },
+    )
+    reason = json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert reason.endswith("Nothing in this command ran.")
+
+
 def test_guard_bash_blocks_commit_on_main(repo):
     path, git = repo
     git("switch", "-q", "-c", "main")
