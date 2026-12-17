@@ -1,0 +1,3 @@
+# Search tools (rg, fd) skip these; git still tracks them.
+# One row per mutant id: a search for a module path would print all of them (#85).
+scripts/mutation_equivalents_snapshot.tsv
