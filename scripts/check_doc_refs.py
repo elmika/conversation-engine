@@ -80,7 +80,9 @@ def _is_scanned(rel: Path) -> bool:
     if rel.as_posix() in SCAN_FILES:
         return True
     suffixes = SCAN_TREES.get(rel.parts[0]) if len(rel.parts) > 1 else None
-    return bool(suffixes) and rel.suffix in suffixes and not SKIP_DIRS & set(rel.parts)
+    if not suffixes:
+        return False
+    return rel.suffix in suffixes and not SKIP_DIRS & set(rel.parts)
 
 
 def _scanned_files(tracked: set[Path] | None, root: Path) -> list[Path]:
