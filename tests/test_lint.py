@@ -6,6 +6,7 @@ at its current length (#91).
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -71,10 +72,10 @@ def test_non_python_files_are_not_measured(tmp_path):
     )
 
 
-def test_the_tree_meets_its_limits():
+def _tracked_files() -> list[str]:
     if shutil.which("git") is None:
         pytest.skip("needs git")
-    from lint import _tracked, load_limits
+    from lint import _tracked
 
     error = None
     try:
@@ -83,7 +84,52 @@ def test_the_tree_meets_its_limits():
         error = str(e.code)
     if error:
         pytest.fail(error, pytrace=False)
-    assert file_length_problems(tracked, load_limits()) == []
+    return tracked
+
+
+def test_the_tree_meets_its_limits():
+    from lint import load_limits
+
+    assert file_length_problems(_tracked_files(), load_limits()) == []
+
+
+# ── every size-limit exception names its issue ───────────────────────────────
+
+LIMIT_NOQA = re.compile(r"#\s*noqa:[^#\n]*\b(?:C901|PLR0913|PLR0915)\b(?P<rest>.*)")
+ISSUE_REF = re.compile(r"#\s*#\d+")
+
+
+def unreferenced_limit_noqas(path: str, text: str) -> list[str]:
+    """`path:line` for each size-limit `# noqa` with no `# #<issue>` after it."""
+    found = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = LIMIT_NOQA.search(line)
+        if m and not ISSUE_REF.search(m["rest"]):
+            found.append(f"{path}:{n}")
+    return found
+
+
+def test_the_limit_noqa_matcher():
+    nq = "#" + " noqa:"  # split, so the tree scan below doesn't read these lines as exceptions
+    assert unreferenced_limit_noqas("a.py", f"def f():  {nq} C901  # #67\n") == []
+    assert unreferenced_limit_noqas("a.py", f"def f():  {nq} C901, PLR0915  # #67\n") == []
+    assert unreferenced_limit_noqas("a.py", f"def f():  {nq} PLR0913\n") == ["a.py:1"]
+    assert unreferenced_limit_noqas("a.py", f"x\ndef f():  {nq} C901  # later\n") == ["a.py:2"]
+    assert unreferenced_limit_noqas("a.py", f"import x  {nq} E402\n") == []
+
+
+def test_every_size_limit_exception_names_its_issue():
+    found = []
+    for rel in _tracked_files():
+        if rel.endswith(".py") and (ROOT / rel).is_file():
+            found += unreferenced_limit_noqas(rel, (ROOT / rel).read_text(encoding="utf-8"))
+    assert not found, (
+        "A `# noqa` for C901, PLR0913 or PLR0915 without an issue: "
+        + ", ".join(found)
+        + ". An exception to a size limit needs an issue and the user's sign-off; write it as "
+        "`# noqa: <RULE>  # #<issue>`. Without both, fix the function instead (the hint in "
+        "`make lint` says what shape to move to)."
+    )
 
 
 def test_an_empty_tracked_list_is_an_error_not_a_list_of_untracked_ceilings(monkeypatch):
