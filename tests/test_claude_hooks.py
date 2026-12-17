@@ -186,6 +186,141 @@ def test_guard_bash_deploy_needs_clean_tree(repo):
     assert _bash(path, "cd a && " + FLY_DEPLOY.replace("fly", "flyctl")) == "deny"
 
 
+# ── guard_bash.py: content rules at commit (#76) ─────────────────────────────
+# The files are written with write_text, i.e. outside Edit/Write: the route guard_edits never sees.
+
+BAD_IMPORT = "from app.api import routes\n"  # Chat's domain ring importing the API edge
+
+
+def _put(path, rel, text):
+    f = path / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+
+
+def _commit_raw(git, *paths):
+    """Commit with git directly, as if the content was already there before this session."""
+    git("add", "-f", *paths)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+
+
+def _reason(proc):
+    return json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+def test_commit_check_denies_a_staged_layer_violation_with_the_fix(repo):
+    path, git = repo
+    _put(path, "app/domain/x.py", BAD_IMPORT)
+    git("add", "app/domain/x.py")
+    proc = _run("guard_bash.py", {"cwd": str(path), "tool_input": {"command": "git commit -m x"}})
+    assert _decision(proc) == "deny"
+    reason = _reason(proc)
+    assert "app/domain/x.py (line 1: app.api" in reason
+    assert "Layer model" in reason
+    assert "How to fix [layers]" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git add app/domain/x.py && git commit -m x",
+        "git add -A && git commit -m x",
+        "git add . && git commit -m x",
+        "git add app && git commit -m x",
+        "git -C . add app/domain/x.py; git commit -m x",
+    ],
+)
+def test_commit_check_reads_files_added_in_the_same_command(repo, command):
+    path, _ = repo
+    _put(path, "app/domain/x.py", BAD_IMPORT)
+    assert _bash(path, command) == "deny"
+
+
+@pytest.mark.parametrize("command", ["git commit -am x", "git commit -a -m x", "git commit --all"])
+def test_commit_check_reads_tracked_changes_with_commit_all(repo, command):
+    path, git = repo
+    _put(path, "app/domain/x.py", "import re\n")
+    _commit_raw(git, "app/domain/x.py")
+    _put(path, "app/domain/x.py", "import re\n" + BAD_IMPORT)
+    assert _bash(path, command) == "deny"
+    assert _bash(path, "git commit -m x") is None  # not staged, not -a: not about to be committed
+
+
+def test_commit_check_denies_staged_section_files(repo):
+    path, git = repo
+    _put(path, "sections/user/a.md", "x")
+    git("add", "-f", "sections/user/a.md")
+    proc = _run("guard_bash.py", {"cwd": str(path), "tool_input": {"command": "git commit -m x"}})
+    assert _decision(proc) == "deny"
+    assert "runtime-only learner state" in _reason(proc)
+
+
+def test_commit_check_smooth_scroll_looks_at_added_lines_only(repo):
+    path, git = repo
+    smooth = "el.scrollTo({ behavior: 'smooth' })\n"
+    _put(path, "frontend/old.tsx", smooth)
+    _commit_raw(git, "frontend/old.tsx")
+    _put(path, "frontend/old.tsx", smooth + "const a = 1\n")
+    git("add", "frontend/old.tsx")
+    assert _bash(path, "git commit -m x") is None
+    _put(path, "frontend/new.tsx", smooth)
+    git("add", "frontend/new.tsx")
+    assert _bash(path, "git commit -m x") == "deny"
+
+
+def test_commit_check_passes_clean_files_and_deletions(repo):
+    path, git = repo
+    _put(path, "app/domain/old.py", BAD_IMPORT)
+    _commit_raw(git, "app/domain/old.py")
+    git("rm", "-q", "app/domain/old.py")
+    _put(path, "app/domain/x.py", "from app.domain.history import y\n")
+    _put(path, "docs/x.md", BAD_IMPORT)
+    git("add", "app/domain/x.py", "docs/x.md")
+    assert _bash(path, "git commit -m x") is None
+
+
+def test_commit_check_says_when_the_layer_check_did_not_run(repo, tmp_path_factory):
+    path, git = repo
+    rules = tmp_path_factory.mktemp("rules")
+    _put(rules, "scripts/check_layers.py", "raise ImportError('broken')\n")
+    _put(path, "app/domain/x.py", BAD_IMPORT)
+    git("add", "app/domain/x.py")
+    proc = _run(
+        "guard_bash.py",
+        {"cwd": str(path), "tool_input": {"command": "git commit -m x"}},
+        CLAUDE_PROJECT_DIR=str(rules),
+    )
+    assert _decision(proc) is None
+    context = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "The layer check didn't run on app/domain/x.py" in context
+
+
+@pytest.mark.parametrize(
+    "command, decision",
+    [
+        # The hook runs before the write does: the commit would land content it never saw.
+        (
+            f"printf '{BAD_IMPORT.strip()}\\n' >> app/domain/x.py && git add app/domain/x.py "
+            "&& git commit -m x",
+            "deny",
+        ),
+        ("ruff check --fix . && git commit -am x", "deny"),
+        ("cd sub && git commit -m x", "deny"),
+        ("git add a b && git commit -m x", None),
+        ("git add a; git add b && git commit -m x", None),
+        ("git add a >/dev/null && git commit -m x", None),
+        ('git commit -m "printf x > y && z"', None),
+        ("git commit -F msg.txt && git log -1", None),
+        ("git status && git log --grep commit", None),
+    ],
+)
+def test_commit_must_stand_alone_or_follow_git_add(repo, command, decision):
+    proc = _run("guard_bash.py", {"cwd": str(repo[0]), "tool_input": {"command": command}})
+    assert _decision(proc) == decision
+    if decision:
+        assert "then commit as its own command" in _reason(proc)
+
+
 # ── guard_edits.py ───────────────────────────────────────────────────────────
 
 
