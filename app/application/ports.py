@@ -9,9 +9,9 @@ from typing import Optional, Protocol, TypedDict
 class SlotResolver(Protocol):
     """Port for resolving prompt template slot tags to content strings.
 
-    Layer 1b owns this interface. Layer 2 provides the concrete adapter that
-    reads from its domain tables. Layer 1b ships a default FileSlotResolver
-    so the engine works standalone without any upper layer bound.
+    Chat owns this interface. A higher layer (Learning) may provide an adapter
+    that reads from its own tables. Chat ships a default FileSlotResolver so
+    the engine works standalone without any higher layer bound.
     """
 
     def resolve(self, tag: str) -> Optional[str]:
@@ -20,13 +20,13 @@ class SlotResolver(Protocol):
 
 
 class LearningFlowPort(Protocol):
-    """Port for learning-specific (Layer 2) turn logic.
+    """Port for Learning's turn logic.
 
-    ConversationService (Layer 1b) reaches learning concepts — lesson/setup
+    ConversationService (Chat) reaches learning concepts — lesson/setup
     phases, session-length capture, the objective guard — only through this
-    seam, never by importing app.learning directly. See CLAUDE.md "Layer
-    model". Layer 1b ships NullLearningFlow below so the engine works
-    standalone without any upper layer bound, mirroring SlotResolver above.
+    seam, never by importing app.learning directly (ADR 0011). Chat ships
+    NullLearningFlow below so the engine works standalone without any higher
+    layer bound, mirroring SlotResolver above.
     """
 
     def resolve_effective_prompt(
@@ -73,7 +73,7 @@ class LearningFlowPort(Protocol):
 class NullLearningFlow:
     """Default LearningFlowPort: every conversation is treated as a flat, phase-less prompt.
 
-    Lets ConversationService run as a standalone chat engine with no Layer 2
+    Lets ConversationService run as a standalone chat engine with no Learning
     bound — the counterpart to FileSlotResolver's role for SlotResolver.
     """
 

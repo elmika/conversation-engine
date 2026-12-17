@@ -54,14 +54,15 @@ _LOWER_INFRA = (
 
 FIXES = {
     "layers": (
-        "Move the code down to the layer that needs it, or declare a port (a Protocol) in the lower "
-        "layer's application ring (Chat's is app/application/ports.py) with a simple default there, "
-        "implement it in the higher layer, and wire it in app/main.py or app/api/routes.py."
+        "Move the code down to the layer that needs it, or declare a port (a Protocol) in the "
+        "lower layer's application ring (Chat's is app/application/ports.py) with a simple "
+        "default there, implement it in the higher layer, and wire it in app/main.py or "
+        "app/api/routes.py."
     ),
     "rings": (
-        "Move the code to the ring it belongs in, or invert the import: declare a port (a Protocol) "
-        "in <layer>/application/, implement it in <layer>/infra/ and pass it in from the edge. "
-        "Pure rules go to <layer>/domain/ and take values, never adapters."
+        "Move the code to the ring it belongs in, or invert the import: declare a port (a "
+        "Protocol) in <layer>/application/, implement it in <layer>/infra/ and pass it in from "
+        "the edge. Pure rules go to <layer>/domain/ and take values, never adapters."
     ),
     "chat-rings": (
         "Same rule in Chat, whose rings are app/domain/, app/application/ and app/infra/: declare "
@@ -150,7 +151,7 @@ def _outside_a_ring(module: str, contracts: list[dict]) -> bool:
 
 
 def unknown_files(root: Path, contracts: list[dict]) -> list[str]:
-    """Python files under app/ that sit in no declared layer, or in a layer but outside its rings."""
+    """Python files under app/ in no declared layer, or in a layer but outside its rings."""
     files = (p.relative_to(root).as_posix() for p in sorted((root / "app").rglob("*.py")))
     return [
         f

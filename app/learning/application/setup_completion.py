@@ -1,4 +1,4 @@
-"""Setup completion — Layer 2 close-triggered action for the setup flow.
+"""Setup completion — Learning's close-triggered action for the setup flow.
 
 Fires when the learner clicks "Let's start" after the setup conversation has
 proposed a course outline. Runs two extraction LLM calls against the setup

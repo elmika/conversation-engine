@@ -98,7 +98,7 @@ class ConversationService:
     def _make_conversation_name(self, prompt_name: str) -> str:
         """Build conversation name from the prompt name.
 
-        Module enrichment is a Layer 2 hook concern.
+        Module enrichment is a Learning hook concern.
         """
         return prompt_name
 
@@ -145,8 +145,8 @@ class ConversationService:
         flow_slug = (conv_meta or {}).get("prompt_slug") or prompt_slug
         created_at = uow.repo.get_conversation_created_at(conversation_id)
 
-        # Phase selection is Layer 2 (learning-specific) state, never inferred
-        # by the model — see app.learning.flow_orchestrator.LearningFlowOrchestrator.
+        # Phase selection is Learning's state, never inferred
+        # by the model — see app.learning.application.flow_orchestrator.LearningFlowOrchestrator.
         effective_slug = self._flow.resolve_effective_prompt(
             flow_slug, conv_meta, created_at, history, pending_messages, uow=uow
         )

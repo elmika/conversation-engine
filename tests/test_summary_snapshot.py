@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.learning.summary_snapshot import load_summary_snapshot, save_summary_snapshot
+from app.learning.infra.summary_snapshot import load_summary_snapshot, save_summary_snapshot
 from app.main import app as main_app
 from tests.conftest import TEST_USER
 

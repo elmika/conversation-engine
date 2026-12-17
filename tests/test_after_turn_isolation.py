@@ -9,7 +9,7 @@ from app.application.ports import LLMResult
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
 
 OWNER = "test-user"
 CID = "conv-1"

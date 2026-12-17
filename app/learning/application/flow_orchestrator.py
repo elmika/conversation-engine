@@ -1,8 +1,8 @@
-"""LearningFlowOrchestrator: the concrete LearningFlowPort adapter for Layer 1b.
+"""LearningFlowOrchestrator: Learning's implementation of Chat's LearningFlowPort.
 
 Owns everything ConversationService used to know about lessons and setup —
-phase selection, session-length capture, and the objective guard. See
-CLAUDE.md "Layer model" for the seam this implements.
+phase selection, session-length capture, and the objective guard. See the
+backend-architecture skill's "Layer model" for the seam this implements.
 """
 
 from __future__ import annotations
@@ -14,23 +14,26 @@ from typing import Optional
 
 from app.application.ports import LLMPort, PromptRepo, SlotResolver, UnitOfWork
 from app.domain.prompt_template import render_instructions
-from app.learning.closure_continuation import mentions_continue_intent, parse_continue_result
-from app.learning.domain.framing import framing_turns_required_after
-from app.learning.domain.session import Phase
-from app.learning.framing_answer_check import parse_framing_answer_result
-from app.learning.lesson_flow import is_lesson_flow, resolve_phase_prompt
-from app.learning.objective_guard import parse_objective_result
-from app.learning.session_length import (
-    mentions_duration,
-    parse_extracted_minutes,
-    parse_session_length_minutes,
-)
-from app.learning.session_repository import (
+from app.learning.application.session_repository import (
     SessionRepository,
     UnitOfWorkSessionRepository,
     session_from_record,
 )
-from app.learning.setup_flow import (
+from app.learning.domain.closure_continuation import (
+    mentions_continue_intent,
+    parse_continue_result,
+)
+from app.learning.domain.framing import framing_turns_required_after
+from app.learning.domain.framing_answer_check import parse_framing_answer_result
+from app.learning.domain.lesson_flow import is_lesson_flow, resolve_phase_prompt
+from app.learning.domain.objective_guard import parse_objective_result
+from app.learning.domain.session import Phase
+from app.learning.domain.session_length import (
+    mentions_duration,
+    parse_extracted_minutes,
+    parse_session_length_minutes,
+)
+from app.learning.domain.setup_flow import (
     FRAMING_TURNS,
     SetupPhase,
     is_setup_flow,
@@ -42,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 
 class LearningFlowOrchestrator:
-    """Learning-specific (Layer 2) turn logic.
+    """Learning's turn logic.
 
     Reached from ConversationService via LearningFlowPort.
     """

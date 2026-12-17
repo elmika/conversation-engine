@@ -1,4 +1,4 @@
-"""Per-conversation session summary snapshots — Layer 2.
+"""Per-conversation session summary snapshots — Learning's infra ring.
 
 build_session_summary() reads the learner's *current* course and progress files, which every
 later session (and a new setup) overwrites. Building it on demand made every past session show

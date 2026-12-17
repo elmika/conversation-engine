@@ -7,7 +7,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.infra.persistence.models import ConsentRecord
+from app.identity.infra.models import ConsentRecord
 
 
 class SQLAlchemyConsentRepo:

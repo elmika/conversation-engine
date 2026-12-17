@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 import app.infra.persistence.db as _db
 from app.api.middleware import RequestIdAndTimingMiddleware
 from app.api.routes import admin_user_router, router, user_router
+from app.identity.infra.models import Base as IdentityBase
 from app.infra.llm_anthropic import AnthropicLLMAdapter
 from app.infra.llm_openai import OpenAILLMAdapter
 from app.infra.llm_router import RoutingLLMAdapter
@@ -55,6 +56,7 @@ async def lifespan(app: FastAPI):
     init_engine(settings.database_url)
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
+    IdentityBase.metadata.create_all(bind=engine)  # Identity's tables, same database
     run_migrations(engine)
 
     with _db.SessionLocal() as session:

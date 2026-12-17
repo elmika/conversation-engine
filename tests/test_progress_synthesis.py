@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from app.application.ports import LLMResult
-from app.learning.progress_synthesis import synthesise_progress
+from app.learning.application.progress_synthesis import synthesise_progress
 
 
 @pytest.fixture(autouse=True)

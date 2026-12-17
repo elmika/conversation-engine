@@ -65,7 +65,7 @@ def test_the_code_keeps_every_contract():
         # A lower layer's infra
         ("app/learning/application/x.py", "import app.infra.logging", "learning-lower-infra"),
         ("app/learning/infra/x.py", "import app.identity.infra.models", "learning-lower-infra"),
-        ("app/identity/application/x.py", "import app.infra.persistence.db", "identity-lower-infra"),
+        ("app/identity/application/x.py", "import app.infra.logging", "identity-lower-infra"),
         # Pure domain, in every domain ring
         ("app/domain/x.py", "from pydantic import BaseModel", "pure-domain"),
         ("app/domain/x.py", "import os", "pure-domain"),

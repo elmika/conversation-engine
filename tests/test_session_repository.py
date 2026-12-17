@@ -10,12 +10,12 @@ from sqlalchemy.pool import StaticPool
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.domain.session import Phase
-from app.learning.session_repository import (
+from app.learning.application.session_repository import (
     SessionRepository,
     UnitOfWorkSessionRepository,
     session_from_record,
 )
+from app.learning.domain.session import Phase
 
 OWNER = "test-user"
 START = datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc)

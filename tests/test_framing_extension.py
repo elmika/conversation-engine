@@ -17,9 +17,9 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
-from app.learning.framing_answer_check import parse_framing_answer_result
-from app.learning.setup_flow import FRAMING_TURNS
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.domain.framing_answer_check import parse_framing_answer_result
+from app.learning.domain.setup_flow import FRAMING_TURNS
 
 TEST_USER = "test-user"
 CID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
@@ -451,7 +451,7 @@ def test_the_reported_repro_end_to_end(uow_factory):
 
     # The real motivation answer now arrives as turn 4 — with the extended
     # requirement (5), setup_phase_for_turn must still say FRAMING.
-    from app.learning.setup_flow import SetupPhase, setup_phase_for_turn
+    from app.learning.domain.setup_flow import SetupPhase, setup_phase_for_turn
 
     assert setup_phase_for_turn(4, required) is SetupPhase.FRAMING
     assert setup_phase_for_turn(5, required) is SetupPhase.OUTLINE
