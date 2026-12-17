@@ -4,7 +4,8 @@ A hook that crashes doesn't block anything, so a broken guard fails silently. Th
 directions: what each hook blocks, and the look-alikes it must let through (a commit message that
 merely mentions `git push`, an `app/api` import).
 
-Skipped where .claude/ isn't present (the Docker test image doesn't copy it); CI runs them.
+`make test-backend` mounts the working tree into an image with git and jq, so these run there as in
+CI. They skip only where .claude/ isn't present (a bare `docker run` of the image).
 """
 
 import json

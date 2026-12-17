@@ -23,11 +23,13 @@ Both `app/` and `prompts/` are volume-mounted and uvicorn runs with `--reload`, 
 **Backend tests:**
 ```bash
 make test-backend
-# or, for a single file/test:
-docker build -t conversation-engine .
-docker run --rm conversation-engine python -m pytest tests/test_chat.py          # single file
-docker run --rm conversation-engine python -m pytest tests/test_chat.py::test_name  # single test
+# or, for a single file/test (same mount as make test-backend):
+docker run --rm -v "$PWD":/src -w /src conversation-engine python -m pytest -p no:cacheprovider tests/test_chat.py
 ```
+
+`make test-backend` runs pytest on the mounted working tree, so a rebuild is only needed after a
+dependency or Dockerfile change. The image has git and jq, so the hook tests
+(`tests/test_claude_hooks.py`) run there too, not just in CI.
 
 **Mocking after a refactor:** `unittest.mock.patch("module.function", ...)` binds at call time — it
 patches the name in whichever module's namespace actually calls it, not the module that originally

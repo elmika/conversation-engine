@@ -26,6 +26,11 @@ COPY pyproject.toml uv.lock ./
 # ---- Builder: runtime + dev dependencies, app + tests ----
 FROM base AS builder
 
+# git and jq: tests/test_claude_hooks.py drives the Claude Code hooks, which shell out to both.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git jq \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN uv sync --locked --no-build --no-cache
 
 COPY app/ app/
