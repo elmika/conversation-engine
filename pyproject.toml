@@ -166,4 +166,4 @@ max-lines = 500
 [tool.lint-limits.ceilings]
 "app/api/routes.py" = { lines = 1715, issue = 67 }
 "app/application/services.py" = { lines = 671, issue = 93 }
-"tests/test_claude_hooks.py" = { lines = 695, issue = 91 }
+"tests/test_claude_hooks.py" = { lines = 692, issue = 91 }

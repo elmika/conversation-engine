@@ -58,7 +58,7 @@ backup: ## Backup the SQLite database to data/backups/ with a timestamp
 
 check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) and the known folders
 	docker build -t $(IMAGE) . -q
-	docker run --rm $(IMAGE) python scripts/check_layers.py
+	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
 lint: ## Run ruff (with fix-it hints), the file-length check and the doc-reference check on the working tree (mounts the repo into the image)
 	git ls-files | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin

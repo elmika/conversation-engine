@@ -282,7 +282,7 @@ def test_commit_check_passes_clean_files_and_deletions(repo):
 def test_commit_check_says_when_the_layer_check_did_not_run(repo, tmp_path_factory):
     path, git = repo
     rules = tmp_path_factory.mktemp("rules")
-    _put(rules, "scripts/check_layers.py", "raise ImportError('broken')\n")
+    _put(rules, "pyproject.toml", "[tool]\n")  # no layer contracts: the check can't load them
     _put(path, "app/domain/x.py", BAD_IMPORT)
     git("add", "app/domain/x.py")
     proc = _run(
@@ -465,25 +465,22 @@ def test_guard_edits_denied_import_says_how_to_fix_it():
 
 
 @pytest.mark.parametrize(
-    "check_layers",
+    "pyproject",
     [
-        "raise ImportError('broken')\n",
-        "load_contracts = lambda root: []\n"
-        "def bad_imports(*args):\n"
-        "    raise ValueError('broken')\n",
+        "[tool]\n",
+        '[[tool.importlinter.contracts]]\nid = "broken"\ntype = "forbidden"\n',
     ],
-    ids=["fails to load", "crashes while checking"],
+    ids=["contracts fail to load", "crashes while checking"],
 )
-def test_guard_edits_says_when_the_layer_check_did_not_run(tmp_path, monkeypatch, check_layers):
+def test_guard_edits_says_when_the_layer_check_did_not_run(tmp_path, monkeypatch, pyproject):
     """A hook that crashes blocks nothing, so a broken check must at least say so."""
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "check_layers.py").write_text(check_layers)
+    (tmp_path / "pyproject.toml").write_text(pyproject)
     monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
     proc = _edit("app/domain/x.py", content="import app.infra.logging\n")
     assert _decision(proc) is None
     context = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "The layer check didn't run" in context
-    assert "broken" in context
+    assert "KeyError" in context
 
 
 def test_guard_edits_prompt_model_change_adds_reminder():
