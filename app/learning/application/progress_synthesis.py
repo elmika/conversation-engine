@@ -1,11 +1,11 @@
-"""Progress synthesis — Layer 2 close-triggered action.
+"""Progress synthesis — Learning's close-triggered action at session end.
 
 Fires at session end (registered by the route as a BackgroundTask). Calls
 the LLM with the wrap-up prompt to produce an updated progress snapshot,
 then writes it to disk, archiving the previous version.
 
-This is the canonical example of a Layer 1b close-triggered action: Layer 1b
-fires it, Layer 2 owns the implementation.
+This is the canonical example of a close-triggered action: the API edge
+fires it, Learning owns the implementation.
 """
 
 import logging

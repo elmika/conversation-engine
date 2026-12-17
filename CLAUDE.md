@@ -9,8 +9,10 @@ Domain terms are in `docs/GLOSSARY.md`: use them in specs, issues, code and UI c
 ## Project
 
 Learn with AI (repo `conversation-engine`, see ADR 0006): a FastAPI + LLM (OpenAI, Anthropic) learning platform with a
-Next.js frontend (`frontend/`, BFF proxy) and a hexagonal backend (`app/`). A lower layer never
-imports a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API), and the domain folders stay pure: `make check-layers`.
+Next.js frontend (`frontend/`, BFF proxy) and a hexagonal backend (`app/`) in four layers, lowest
+first: Chat, Identity, Learning, School (ADR 0011). A layer never imports a higher one or a lower
+one's `infra`, and inside each layer the rings run domain ⊂ application ⊂ infra, with every domain
+ring pure: `make check-layers`.
 
 - Everything runs in Docker. There's no local Python or Node. `make help` lists the tasks.
 - Prompts live in `prompts/*.md` and are upserted into SQLite on every startup, so admin-UI edits

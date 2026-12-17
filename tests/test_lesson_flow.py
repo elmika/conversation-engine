@@ -5,8 +5,8 @@ No LLM, no DB — fully deterministic, runs in CI on every commit.
 
 import pytest
 
+from app.learning.domain.lesson_flow import is_lesson_flow, resolve_phase_prompt
 from app.learning.domain.session import Phase
-from app.learning.lesson_flow import is_lesson_flow, resolve_phase_prompt
 
 
 class TestResolvePhasePrompt:

@@ -29,7 +29,11 @@ def tree(tmp_path):
 
 
 def _plant(tree: Path, rel: str, statement: str) -> None:
+    """Append `statement` to a file, creating it and any missing package (with __init__.py)."""
     path = tree / rel
+    for folder in reversed(path.relative_to(tree).parents[:-1]):
+        (tree / folder).mkdir(exist_ok=True)
+        (tree / folder / "__init__.py").touch()
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     path.write_text(f"{text}\n{statement}\n", encoding="utf-8")
 
@@ -42,25 +46,35 @@ def test_the_code_keeps_every_contract():
 @pytest.mark.parametrize(
     "rel, statement, contract",
     [
-        # L1a → L1b, L2, API, including the files that split app/application/ in two
-        ("app/domain/x.py", "import app.infra.logging", "layers"),
-        ("app/domain/x.py", "from app.application import services", "layers"),
-        ("app/application/ports.py", "import app.application.services", "layers"),
-        ("app/application/use_cases.py", "import app.infra.persistence.db", "layers"),
-        ("app/application/use_cases.py", "import app.learning.lesson_flow", "layers"),
-        # L1b → L2, API
-        ("app/application/services.py", "import app.learning.lesson_flow", "layers"),
-        ("app/infra/persistence/x.py", "import app.learning.lesson_flow", "layers"),
+        # A lower layer imports a higher one: Chat → Identity, Learning, API edge
+        ("app/application/services.py", "import app.learning.domain.lesson_flow", "layers"),
+        ("app/infra/persistence/x.py", "import app.identity.application.consent", "layers"),
         ("app/infra/x.py", "import app.api.schemas", "layers"),
-        # L2 → API
-        ("app/learning/x.py", "import app.main", "layers"),
-        # Pure domain
+        # Identity → Learning, Learning → API edge
+        ("app/identity/application/x.py", "import app.learning.domain.session", "layers"),
+        ("app/learning/application/x.py", "import app.main", "layers"),
+        # Chat's rings
+        ("app/domain/x.py", "import app.infra.logging", "chat-rings"),
+        ("app/domain/x.py", "from app.application import services", "chat-rings"),
+        ("app/application/use_cases.py", "import app.infra.persistence.db", "chat-rings"),
+        # Identity's and Learning's rings
+        ("app/learning/domain/x.py", "import app.learning.application.flow_orchestrator", "rings"),
+        ("app/learning/application/x.py", "import app.learning.infra.summary_snapshot", "rings"),
+        ("app/identity/application/x.py", "import app.identity.infra.repo_consent", "rings"),
+        ("app/identity/domain/x.py", "import app.identity.infra.repo_consent", "rings"),
+        # A lower layer's infra
+        ("app/learning/application/x.py", "import app.infra.logging", "learning-lower-infra"),
+        ("app/learning/infra/x.py", "import app.identity.infra.models", "learning-lower-infra"),
+        ("app/identity/application/x.py", "import app.infra.logging", "identity-lower-infra"),
+        # Pure domain, in every domain ring
         ("app/domain/x.py", "from pydantic import BaseModel", "pure-domain"),
         ("app/domain/x.py", "import os", "pure-domain"),
         ("app/learning/domain/x.py", "from sqlalchemy import select", "pure-domain"),
-        # Learning domain
-        ("app/learning/domain/x.py", "import app.application.ports", "learning-domain"),
-        ("app/learning/domain/x.py", "import app.learning.flow_orchestrator", "learning-domain"),
+        ("app/identity/domain/x.py", "import os", "pure-domain"),
+        # A domain ring imports only domain rings
+        ("app/learning/domain/x.py", "import app.application.ports", "domain-imports-domain"),
+        ("app/learning/domain/x.py", "import app.identity.application", "domain-imports-domain"),
+        ("app/identity/domain/x.py", "import app.settings", "domain-imports-domain"),
     ],
 )
 def test_a_forbidden_import_fails_with_its_fix(tree, rel, statement, contract):
@@ -71,25 +85,32 @@ def test_a_forbidden_import_fails_with_its_fix(tree, rel, statement, contract):
     assert f"How to fix [{contract}]" in proc.stdout
 
 
-def test_a_new_sibling_module_is_off_limits_to_the_learning_domain(tree):
-    _plant(tree, "app/learning/brand_new.py", "X = 1")
-    _plant(tree, "app/learning/domain/x.py", "from app.learning.brand_new import X")
-    proc = _check(tree)
-    assert proc.returncode == 1
-    assert "How to fix [learning-domain]" in proc.stdout
-
-
-def test_the_learning_domain_may_import_itself_and_the_domain(tree):
-    _plant(tree, "app/learning/domain/a.py", "from app.domain.history import trim_history")
+def test_a_domain_ring_may_import_itself_and_lower_domain_rings(tree):
+    _plant(tree, "app/identity/domain/a.py", "from app.domain.history import trim_history")
+    _plant(tree, "app/learning/domain/a.py", "from app.identity.domain import a")
     _plant(tree, "app/learning/domain/b.py", "from app.learning.domain import a")
     proc = _check(tree)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-@pytest.mark.parametrize("rel", ["app/courses/x.py", "app/x.py", "app/application/x.py"])
+def test_a_higher_layer_may_call_a_lower_one_through_its_application_ring(tree):
+    _plant(tree, "app/learning/application/x.py", "import app.identity.application.consent")
+    _plant(tree, "app/learning/application/y.py", "import app.application.ports")
+    proc = _check(tree)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_a_ring_that_does_not_exist_yet_breaks_nothing(tree):
+    """Identity has no domain ring yet: every contract that names one still runs and passes."""
+    assert not (tree / "app/identity/domain").exists()
+    proc = _check(tree)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    "rel", ["app/courses/x.py", "app/x.py", "app/learning/x.py", "app/identity/x.py"]
+)
 def test_a_file_outside_the_known_folders_fails_with_its_fix(tree, rel):
-    (tree / rel).parent.mkdir(exist_ok=True)
-    (tree / rel).parent.joinpath("__init__.py").touch()
     _plant(tree, rel, "X = 1")
     proc = _check(tree)
     assert proc.returncode == 1

@@ -203,7 +203,7 @@ def _post_sse(url: str, body: dict, timeout: int = 180) -> dict:
 def run_profile(base: str, db: str, profile: dict, model: str) -> dict:
     """Drive one setup conversation through all 4 framing turns; the 4th turn's
     model_slug is the candidate under test, which is exactly the turn that flips
-    to the course-outline-proposal prompt (app/learning/setup_flow.py FRAMING_TURNS)."""
+    to the course-outline-proposal prompt (app/learning/domain/setup_flow.py FRAMING_TURNS)."""
     uid = f"outline-eval-{int(time.time())}-{uuid.uuid4().hex[:8]}"
     cid: str | None = None
     try:

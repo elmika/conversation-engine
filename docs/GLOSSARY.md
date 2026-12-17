@@ -2,14 +2,35 @@
 
 A tutor that builds each learner a personalised course, then teaches it one session at a time.
 
+## Layers
+
+**Chat**:
+The anonymous conversation engine: conversations, messages, prompts, model calls and spend ceilings. It knows each conversation's owner only as an opaque id, with no personal data.
+_Avoid_: Layer 1a, Layer 1b, the generic chat engine
+
+**Identity**:
+The layer that puts a person behind Chat's opaque owner id: the User and their Consents.
+_Avoid_: auth, accounts (until they exist)
+
+**Learning**:
+The learning platform: Learners, Courses, Sessions, Setup and the Tutor Engines.
+_Avoid_: Layer 2
+
+**School**:
+The layer for teachers, curricula and cohorts. Not built yet.
+_Avoid_: Layer 3
+
+**Ring**:
+One of the three parts of a layer, inner to outer: domain (pure rules), application (use cases and ports) and infra (adapters).
+
 ## People
 
 **Learner**:
 The person taking a course.
-_Avoid_: student, user (outside the generic chat engine)
+_Avoid_: student, user (outside Identity)
 
 **User**:
-The generic chat engine's view of a person: the owner of Conversations and of Consents. A Learner is the same person, seen by the learning platform.
+Identity's view of a person: who has given Consents, and later who logs in. A Learner is the same person, seen by Learning. Chat doesn't know Users, only an opaque owner id.
 _Avoid_: chatter, account
 
 **Consent**:

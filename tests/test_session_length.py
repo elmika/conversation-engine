@@ -6,7 +6,7 @@ No LLM, no DB — fully deterministic, runs in CI on every commit.
 import pytest
 
 from app.learning.domain.session import is_time_over
-from app.learning.session_length import (
+from app.learning.domain.session_length import (
     DEFAULT_SESSION_MINUTES,
     mentions_duration,
     parse_extracted_minutes,

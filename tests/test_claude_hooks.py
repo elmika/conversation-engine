@@ -136,13 +136,20 @@ def _edit(rel, **tool_input):
     "rel, content, decision",
     [
         ("sections/user/a.md", "x", "deny"),
-        ("app/domain/x.py", "from app.learning.lesson_flow import y\n", "deny"),
-        ("app/infra/x.py", "import app.learning.lesson_flow\n", "deny"),
-        ("app/learning/x.py", "from app.domain.history import y\n", None),
-        ("app/api/x.py", "from app.learning.lesson_flow import y\n", None),
+        ("app/domain/x.py", "from app.learning.domain.lesson_flow import y\n", "deny"),
+        ("app/infra/x.py", "import app.learning.domain.lesson_flow\n", "deny"),
+        ("app/learning/application/x.py", "from app.domain.history import y\n", None),
+        ("app/api/x.py", "from app.learning.domain.lesson_flow import y\n", None),
         ("app/domain/x.py", "from fastapi import HTTPException\n", "deny"),
-        ("app/learning/domain/x.py", "from app.learning.flow_orchestrator import y\n", "deny"),
+        (
+            "app/learning/domain/x.py",
+            "from app.learning.application.flow_orchestrator import y\n",
+            "deny",
+        ),
         ("app/learning/domain/x.py", "from app.domain.history import y\n", None),
+        ("app/learning/application/x.py", "import app.infra.logging\n", "deny"),
+        ("app/learning/application/x.py", "from app.identity.application import y\n", None),
+        ("app/identity/domain/x.py", "from app.identity.infra import repo_consent\n", "deny"),
         ("frontend/components/x.tsx", "el.scrollTo({ behavior: 'smooth' })", "deny"),
         ("frontend/components/x.tsx", 'el.scrollTo({ behavior: "auto" })', None),
         ("docs/x.md", "hi", None),
@@ -167,7 +174,7 @@ def test_guard_edits_denied_import_says_how_to_fix_it():
     reason = json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
     assert "line 1: app.application.ports" in reason
     assert "Layer model" in reason
-    assert "How to fix [learning-domain]" in reason
+    assert "How to fix [domain-imports-domain]" in reason
 
 
 @pytest.mark.parametrize(

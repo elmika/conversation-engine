@@ -44,17 +44,18 @@ from app.domain.model_registry import list_models
 from app.domain.pricing import estimate_cost_usd
 from app.domain.prompt_template import PromptTemplateError, validate_template
 from app.domain.usage_ceiling import CapExceeded, cap_message
+from app.identity.application.consent import ConsentRepo, has_consented
+from app.identity.infra.repo_consent import SQLAlchemyConsentRepo
 from app.infra.persistence.db import get_session
-from app.infra.persistence.repo_consent import SQLAlchemyConsentRepo
 from app.infra.persistence.repo_prompt import SQLAlchemyPromptRepo
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
 from app.infra.slot_resolver_files import FileSlotResolver
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
-from app.learning.progress_synthesis import synthesise_progress
-from app.learning.session_summary import build_session_summary
-from app.learning.setup_completion import SetupCompletionError, complete_setup
-from app.learning.setup_flow import FRAMING_TURNS, SetupPhase, setup_phase_for_turn
-from app.learning.summary_snapshot import load_summary_snapshot, save_summary_snapshot
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.application.progress_synthesis import synthesise_progress
+from app.learning.application.session_summary import build_session_summary
+from app.learning.application.setup_completion import SetupCompletionError, complete_setup
+from app.learning.domain.setup_flow import FRAMING_TURNS, SetupPhase, setup_phase_for_turn
+from app.learning.infra.summary_snapshot import load_summary_snapshot, save_summary_snapshot
 from app.settings import Settings
 
 # Root router — healthz, models, prompts (no user prefix).
@@ -119,16 +120,16 @@ def get_consent_repo(db=Depends(get_session)) -> SQLAlchemyConsentRepo:
     return SQLAlchemyConsentRepo(db)
 
 
-def require_consent(
-    user_id: str, consent_repo: SQLAlchemyConsentRepo = Depends(get_consent_repo)
-) -> None:
+def require_consent(user_id: str, consent_repo: ConsentRepo = Depends(get_consent_repo)) -> None:
     """Gate conversation-creation routes behind a recorded consent record.
 
     Defense in depth against the frontend gate being bypassed (e.g. a direct
     API call) — the UI is expected to have already recorded consent via
     POST /u/{user_id}/consent before ever reaching one of these routes.
+    The gate stays here at the edge because Chat, the layer it guards, sits
+    below Identity and can't know it (ADR 0011); the check is Identity's.
     """
-    if not consent_repo.has_consented(user_id):
+    if not has_consented(consent_repo, user_id):
         raise HTTPException(
             status_code=403,
             detail="Consent required before starting a conversation",
@@ -431,7 +432,7 @@ async def init_session_stream(
     resolver = FileSlotResolver(settings.sections_dir, user_id)
     has_profile = await asyncio.to_thread(resolver.exists, "user")
     requested_slug = "course-session-init" if has_profile else "user-profile-collection"
-    # Resolve conversation name from course content (L2 concern, lives here until L2 layer exists).
+    # Resolve conversation name from course content (a Learning concern, still at the edge).
     # Skip for setup conversations — the user has no course file yet.
     course_content = resolver.resolve("course") if has_profile else None
     conv_name = _parse_md_h1(course_content) if course_content else None

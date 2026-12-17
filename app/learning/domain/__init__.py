@@ -1,1 +1,1 @@
-"""Learning domain (Layer 2): pure rules, importing only app.domain."""
+"""Learning's domain ring: pure rules, importing only domain rings (its own and lower layers')."""

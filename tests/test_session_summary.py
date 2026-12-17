@@ -1,7 +1,7 @@
-"""Unit tests for build_session_summary (Layer 2 — no LLM, no I/O beyond the resolver)."""
+"""Unit tests for build_session_summary (Learning — no LLM, no I/O beyond the resolver)."""
 
 from app.infra.slot_resolver_files import FileSlotResolver
-from app.learning.session_summary import build_session_summary
+from app.learning.application.session_summary import build_session_summary
 
 COURSE = """# Course: Pandas for a Python Engineer
 

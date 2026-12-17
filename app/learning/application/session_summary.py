@@ -1,4 +1,4 @@
-"""Session summary builder — Layer 2.
+"""Session summary builder — Learning.
 
 Reads course and progress content via the SlotResolver port and assembles
 the summary shown to the learner at session end. No LLM, no I/O beyond

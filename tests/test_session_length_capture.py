@@ -14,7 +14,7 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
 
 TEST_USER = "test-user"
 CID = "conv-1"

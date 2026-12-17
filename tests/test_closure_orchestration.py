@@ -15,8 +15,8 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.closure_continuation import mentions_continue_intent
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.domain.closure_continuation import mentions_continue_intent
 
 TEST_USER = "test-user"
 CID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"  # valid UUID (append_and_stream validates format)

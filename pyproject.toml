@@ -58,7 +58,13 @@ pythonpath = ["."]
 root_packages = ["app"]
 include_external_packages = true
 
-# Highest layer first: API, L2, L1b, L1a. Modules joined by ":" share a layer.
+# The layer model is ADR 0011 (docs/adr/0011-four-layers-each-with-its-own-rings.md): four layers,
+# each with the rings domain < application < infra. scripts/check_layers.py runs these and prints
+# the fix. A ring folder exists only once it has code, so rings are optional "(…)" and domain rings
+# are named by wildcard ("app.*.domain"): import-linter 2.17 rejects a literal module that doesn't
+# exist, but a wildcard that matches nothing is fine.
+
+# Highest first: the API edge, then Learning, Identity, Chat. Modules joined by ":" share a layer.
 [[tool.importlinter.contracts]]
 id = "layers"
 name = "A lower layer never imports a higher one"
@@ -66,15 +72,44 @@ type = "layers"
 layers = [
     "app.api : app.main",
     "app.learning",
-    "app.application.services : app.infra",
-    "app.application.ports : app.application.use_cases : app.domain",
+    "app.identity",
+    "app.application : app.domain : app.infra",
 ]
+
+# A new layer is one more container.
+[[tool.importlinter.contracts]]
+id = "rings"
+name = "Inside Identity and Learning, a ring never imports an outer ring"
+type = "layers"
+containers = ["app.identity", "app.learning"]
+layers = ["(infra)", "(application)", "(domain)"]
+
+[[tool.importlinter.contracts]]
+id = "chat-rings"
+name = "Inside Chat, a ring never imports an outer ring"
+type = "layers"
+layers = ["app.infra", "app.application", "app.domain"]
+
+# One contract per layer that sits above another: each lists every lower layer's infra.
+[[tool.importlinter.contracts]]
+id = "learning-lower-infra"
+name = "Learning never imports a lower layer's infra"
+type = "forbidden"
+source_modules = ["app.learning"]
+forbidden_modules = ["app.infra", "app.identity.infra"]
+
+[[tool.importlinter.contracts]]
+id = "identity-lower-infra"
+name = "Identity never imports a lower layer's infra"
+type = "forbidden"
+source_modules = ["app.identity"]
+forbidden_modules = ["app.infra"]
 
 [[tool.importlinter.contracts]]
 id = "pure-domain"
-name = "Domain code imports no framework and does no IO"
+name = "Domain rings import no framework and do no IO"
 type = "forbidden"
-source_modules = ["app.domain", "app.learning.domain"]
+source_modules = ["app.domain", "app.*.domain"]
 forbidden_modules = [
     "app.settings",
     # frameworks and clients
@@ -85,13 +120,15 @@ forbidden_modules = [
     "tempfile", "urllib",
 ]
 
+# Chat's domain is held to the same by chat-rings and layers.
 [[tool.importlinter.contracts]]
-id = "learning-domain"
-name = "app.learning.domain imports only app.domain"
+id = "domain-imports-domain"
+name = "A domain ring imports only domain rings: its own layer's and lower layers'"
 type = "forbidden"
-source_modules = ["app.learning.domain"]
+source_modules = ["app.*.domain"]
 forbidden_modules = [
-    "app.api", "app.application", "app.infra", "app.learning.*", "app.main", "app.settings",
+    "app.api", "app.main", "app.settings",
+    "app.application", "app.infra", "app.*.application", "app.*.infra",
 ]
 
 [tool.ruff]

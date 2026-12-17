@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-import app.learning.setup_completion as sc
+import app.learning.application.setup_completion as sc
 from app.application.ports import LLMResult
-from app.learning.setup_completion import SetupCompletionError, complete_setup
+from app.learning.application.setup_completion import SetupCompletionError, complete_setup
 from app.main import app as main_app
 from tests.conftest import TEST_USER
 

@@ -1,82 +1,94 @@
 ---
 name: backend-architecture
-description: "Hexagonal backend layout (app/api, application, domain, learning, infra), the L1a/L1b/L2 layer model, dependency injection, ports, transaction rules (never nest uow_factory, BEGIN IMMEDIATE), adding an LLM provider and the consent-screen rule, sync-endpoint and SSE conventions, settings knobs. Use when editing anything under app/ or tests/."
+description: "Hexagonal backend layout (app/api, application, domain, infra, identity, learning), the layer model (Chat, Identity, Learning, School, each with domain/application/infra rings), dependency injection, ports, transaction rules (never nest uow_factory, BEGIN IMMEDIATE), adding an LLM provider and the consent-screen rule, sync-endpoint and SSE conventions, settings knobs. Use when editing anything under app/ or tests/."
 ---
 
 <!-- Moved verbatim from CLAUDE.md (issue #14). -->
 
 ## Backend Architecture
 
-The app uses hexagonal (ports & adapters) architecture with four layers:
+The app uses hexagonal (ports & adapters) architecture, in the layers and rings described under
+"Layer model" below:
 
 ```
 app/
-├── main.py            # Entrypoint: wires infra, injects into app.state via lifespan
+├── main.py            # Entrypoint and composition root: wires infra, injects into app.state via lifespan
 ├── settings.py        # Pydantic-settings; reads .env
-├── api/               # HTTP layer (FastAPI) — Layer API
-│   ├── routes.py      # Thin routes: validate input, call service, format response/SSE
+├── api/               # HTTP edge (FastAPI), not a layer
+│   ├── routes.py      # Thin routes + Depends providers (the per-request composition root)
 │   ├── schemas.py     # Request/response Pydantic models
 │   └── middleware.py  # Adds request_id, logs endpoint + latency
-├── application/       # Business logic (no infra imports)
-│   ├── ports.py       # Interfaces: LLMPort, ConversationRepo, UnitOfWork, LearningFlowPort (Protocols) — Layer 1a
-│   ├── use_cases.py   # Pure functions: chat(), stream_chat() — Layer 1a
-│   └── services.py    # ConversationService: orchestrates history + LLM + persistence — Layer 1b
-├── domain/            # Core, generic domain — Layer 1a (no learning-specific vocabulary)
+│                      # ── Chat: its rings sit at the top of app/ ──
+├── domain/            # Chat domain ring (no learning-specific vocabulary)
 │   ├── prompt_template.py  # {{tag}} rendering: file sections + {{time:*}} — render_instructions()
 │   ├── model_registry.py   # Static registry of supported models (OpenAI + Anthropic), each tagged with a `provider`
 │   ├── history.py     # trim_history(): caps context by turns/tokens before LLM calls
 │   ├── entities.py    # Domain entities
 │   └── value_objects.py    # ConversationId, PromptSlug
-├── learning/           # Learning-platform logic — Layer 2 (see "Layer model" below)
-│   ├── domain/        # Pure learning rules, importing only app/domain/
-│   ├── flow_orchestrator.py  # LearningFlowOrchestrator: the LearningFlowPort adapter
-│   ├── setup_flow.py / lesson_flow.py   # phase → prompt-slug mapping (pure)
-│   ├── objective_guard.py / session_length.py  # guard parsing, timing (pure)
-│   ├── setup_completion.py   # "Let's start" → writes sections/{user,course}/<id>.md
-│   ├── session_summary.py / progress_synthesis.py  # end-session summary + progress write
-└── infra/             # Concrete adapters — Layer 1b
-    ├── llm_openai.py  # OpenAILLMAdapter: wraps Responses API, handles retries/timeouts
-    ├── llm_anthropic.py  # AnthropicLLMAdapter: wraps Messages API, same retry/timeout shape
-    ├── llm_router.py  # RoutingLLMAdapter: dispatches to the right adapter by model_registry's `provider` field
-    ├── slot_resolver_files.py  # FileSlotResolver: default SlotResolver, no Layer 2 knowledge
-    ├── logging.py     # Structured JSON logging setup
-    └── persistence/   # SQLite via sync SQLAlchemy
-        ├── db.py      # Engine creation (StaticPool for tests)
-        ├── models.py  # ORM: conversations, messages, runs tables
-        └── repo_sqlalchemy.py  # ConversationRepo + UnitOfWork implementations
+├── application/       # Chat application ring
+│   ├── ports.py       # LLMPort, ConversationRepo, UnitOfWork, SlotResolver, LearningFlowPort (Protocols)
+│   ├── use_cases.py   # chat(), stream_chat()
+│   └── services.py    # ConversationService: orchestrates history + LLM + persistence
+├── infra/             # Chat infra ring
+│   ├── llm_openai.py / llm_anthropic.py  # LLMPort adapters: retries, timeouts, error mapping
+│   ├── llm_router.py  # RoutingLLMAdapter: dispatches by model_registry's `provider` field
+│   ├── slot_resolver_files.py  # FileSlotResolver: Chat's default SlotResolver
+│   ├── logging.py     # Structured JSON logging setup
+│   └── persistence/   # SQLite via sync SQLAlchemy: db.py (engine, Base), models.py, repos, UnitOfWork
+├── identity/          # Identity: Users and their Consents
+│   ├── application/   # consent.py: ConsentRepo port, has_consented()
+│   └── infra/         # models.py (own DeclarativeBase, consent_records), repo_consent.py
+└── learning/          # Learning
+    ├── domain/        # Pure rules: session, framing, setup_flow, lesson_flow, objective_guard,
+    │                  #   session_length, closure_continuation, framing_answer_check
+    ├── application/   # flow_orchestrator (the LearningFlowPort adapter), setup_completion,
+    │                  #   session_summary, progress_synthesis, session_repository
+    └── infra/         # summary_snapshot (JSON files under sections/summaries/)
 ```
 
 ### Layer model
 
-Three tiers, by product scale — full business-context version in the (gitignored, private)
-`.notes/product-design.md`; this is the version every session and contributor sees regardless:
+[ADR 0011](../../../docs/adr/0011-four-layers-each-with-its-own-rings.md) is the source; this is the working
+summary. Four layers, lowest first; a layer may use the layers below it and never knows the ones above:
 
-| Layer | What it is | Infra | Code |
-|---|---|---|---|
-| **L1** | Generic chat engine — reusable for any conversational product | FastAPI + LLM adapter | `app/api/`, `app/application/`, `app/domain/`, `app/infra/` |
-| **L2** | Learning platform — lessons, setup, courses | Markdown section files | `app/learning/` |
-| **L3** | School (not built) — teachers, curricula, cohorts | DB, multi-tenant | — |
+| Layer | What it is | Code |
+|---|---|---|
+| **Chat** | Anonymous conversation engine: conversations, prompts, model calls, spend ceilings. Knows an owner only as an opaque `user_id` | `app/domain/`, `app/application/`, `app/infra/` |
+| **Identity** | A person behind that id: User, Consents (later accounts, login) | `app/identity/` |
+| **Learning** | Learner, Course, Session, Setup, Tutor Engines | `app/learning/` |
+| **School** | Not built: teachers, curricula, cohorts | — |
 
-L1 is split further, by **I/O purity, not genericity** — both halves are still generic, neither
-knows what a "lesson" is:
-- **L1a** — pure, no I/O: `app/domain/`, `app/application/ports.py`, `app/application/use_cases.py`.
-- **L1b** — touches infra (DB, LLM calls) but is still generic: `app/application/services.py`, `app/infra/`.
+The API (`app/api/`) and `app/main.py` are the outer edge, not a layer, and the only composition root.
+
+**Rings**, inner to outer, inside every layer that has behaviour: `domain` (pure rules, no framework,
+no IO), `application` (ports, use cases, services that orchestrate), `infra` (adapters). Sorting rule:
+code that only drives ports, with no framework, database, file or network access of its own, is
+application; code that touches one of those directly is infra. A layer gets a ring folder only when it
+has code for it.
 
 **The rules**, enforced by import-linter contracts in `pyproject.toml` (`make check-layers`, a CI
 step, and the `guard_edits.py` hook before each edit under `app/`):
-- A lower layer never imports from a higher one (L1a ⊂ L1b ⊂ L2 ⊂ API).
-- `app/domain/` and `app/learning/domain/` import no framework and do no IO.
-- `app/learning/domain/` imports only `app/domain/`.
-- Every file under `app/` sits in a known folder, and every folder has an `__init__.py`
-  (import-linter silently skips one without).
+- A lower layer never imports a higher one (API edge → Learning → Identity → Chat).
+- A ring never imports an outer ring of its own layer.
+- A layer imports a lower layer's `domain` and `application`, never its `infra`. Concrete adapters
+  are wired in `main.py` or a route dependency.
+- Every `domain` ring imports no framework and does no IO, and imports only `domain` rings.
+- Every file under `app/` sits in a known folder (in Identity and Learning: inside a ring), and every
+  folder has an `__init__.py` (import-linter silently skips one without).
 
-**How L1b reaches L2 without importing it:** through a port, same pattern as `LLMPort`/`ConversationRepo`.
-`LearningFlowPort` (`app/application/ports.py`, L1a) declares the seam; `LearningFlowOrchestrator`
-(`app/learning/flow_orchestrator.py`, L2) implements it; `routes.py` wires the concrete adapter into
-`ConversationService`'s constructor. `NullLearningFlow` (`ports.py`) is the trivial default — every
-conversation is treated as a flat, phase-less prompt — proving `ConversationService` can run with
-zero Layer 2 knowledge bound, the same guarantee `FileSlotResolver` gives `SlotResolver`. A future
-L3 concept would follow this exact shape: a new port in `ports.py`, a concrete adapter above L2.
+**A higher layer calls a lower one directly**, through the lower layer's application ring (Learning
+asks Identity whether a User has consented). **A gate on a lower layer stays at the edge**: Chat can't
+know Identity, so the consent check before a conversation is created stays in the API
+(`require_consent`).
+
+**How Chat reaches Learning without importing it:** through a port in Chat's application ring, same
+pattern as `LLMPort`/`ConversationRepo`. `LearningFlowPort` (`app/application/ports.py`) declares the
+seam; `LearningFlowOrchestrator` (`app/learning/application/flow_orchestrator.py`) implements it;
+`routes.py` wires the concrete adapter into `ConversationService`'s constructor. `NullLearningFlow`
+(`ports.py`) is Chat's own default (every conversation is a flat, phase-less prompt), the same
+guarantee `FileSlotResolver` gives `SlotResolver`. `tests/test_null_learning_flow.py` boots Chat with
+only those defaults and holds a conversation. Every new hook from a higher layer into Chat follows
+this shape: a port in `ports.py` with a simple default in Chat, a concrete adapter above.
 
 ### Key design decisions
 
