@@ -7,6 +7,9 @@
 - The files about to be committed (staged, `git add`-ed in the same command, or `commit -a`) pass
   the content rules guard_edits.py applies to each edit (content_rules.py): a file written by
   the shell, a formatter or `ruff --fix` is checked before it lands (issue #76).
+- No shell writes to repo files (`>`, `>>`, `tee`, `sed -i`, `perl -i`): they skip guard_edits.py.
+  Paths outside the repo and gitignored ones (except sections/) are fine. Known gaps: cp, mv,
+  `python -c`, and targets the shell expands; the commit check still reads what they wrote.
 - A dependency manifest change must ship with its lockfile (CI installs --locked/--frozen-lockfile).
   A pyproject.toml change confined to [tool.*] (other than [tool.uv]) can't move uv.lock, so it
   passes on its own.
@@ -89,6 +92,32 @@ def strip_heredocs(cmd: str) -> str:
     return "\n".join(kept)
 
 
+OPERATOR_CHARS = "();<>|&\n"
+# shlex in posix mode drops quotes, so a quoted `>` would come back as a bare operator. Quoted (and
+# backslash-escaped) operator characters are swapped for private-use ones first. Words keep them
+# (a path with a quoted `&` stays a path in the repo all the same); show() swaps them back.
+MASK = {c: chr(0xE000 + i) for i, c in enumerate(OPERATOR_CHARS)}
+UNMASK = str.maketrans({v: k for k, v in MASK.items()})
+
+
+def mask_quoted(cmd: str) -> str:
+    out, quote, escaped = [], "", False
+    for ch in cmd:
+        if escaped:
+            out.append(MASK.get(ch, ch))
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            out.append(ch)
+            escaped = True
+        elif quote:
+            out.append(ch if ch == quote else MASK.get(ch, ch))
+            quote = "" if ch == quote else quote
+        else:
+            out.append(ch)
+            quote = ch if ch in "'\"" else ""
+    return "".join(out)
+
+
 def simple_commands(cmd: str) -> list[list[str]]:
     """The command's simple commands, split on ; && || | & ( ) and newlines.
 
@@ -96,7 +125,9 @@ def simple_commands(cmd: str) -> list[list[str]]:
     (`>`, `>>`, `2>`'s `>`, `>&`, `&>`) stay inside the simple command. Leading `VAR=x`
     assignments are dropped. A command that doesn't parse (an open quote) gives no commands.
     """
-    lex = shlex.shlex(strip_heredocs(cmd), posix=True, punctuation_chars="();<>|&\n")
+    lex = shlex.shlex(
+        mask_quoted(strip_heredocs(cmd)), posix=True, punctuation_chars=OPERATOR_CHARS
+    )
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     try:
@@ -105,11 +136,11 @@ def simple_commands(cmd: str) -> list[list[str]]:
         return []
     commands, words = [], []
     for token in tokens:
-        if set(token) <= set("();&|\n"):
+        if token and set(token) <= set("();&|\n"):
             commands.append(words)
             words = []
         else:
-            words.append(token)
+            words.append(token)  # still masked, so a quoted `>` never reads as an operator
     commands.append(words)
     for words in commands:
         while words and ASSIGNMENT.match(words[0]):
@@ -127,17 +158,103 @@ def git_subcommand(words: list[str]) -> tuple[str, int]:
     return (words[i], i + 1) if i < len(words) else ("", 0)
 
 
+def is_operator(word: str) -> bool:
+    return re.fullmatch(r"[<>&|]+", word) is not None
+
+
 def without_redirects(args: list[str]) -> list[str]:
-    """Arguments minus redirect operators and their targets (`x > /dev/null`)."""
+    """Arguments minus redirects: the operator, its target, and an fd number before it (`2>`)."""
     kept, skip = [], False
     for arg in args:
         if skip:
             skip = False
-        elif "<" in arg or ">" in arg:
+        elif is_operator(arg):
             skip = True
+            if kept and kept[-1].isdigit():
+                kept.pop()
         else:
             kept.append(arg)
     return kept
+
+
+def show(words: list[str]) -> str:
+    return " ".join(w if is_operator(w) else shlex.quote(w.translate(UNMASK)) for w in words)
+
+
+# ── Shell writes to repo files ───────────────────────────────────────────────
+
+REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
+SCRIPT_OPTS = {"sed": "ef", "perl": "eE"}  # short options whose argument is the script
+
+
+def in_place_files(name: str, args: list[str]) -> list[str]:
+    """The files `sed -i …` / `perl -pi …` rewrite; [] if it doesn't edit in place."""
+    in_place, script_given, files = False, False, []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            files += args[i + 1 :]
+            break
+        if arg.startswith("--"):
+            in_place |= arg.split("=")[0] == "--in-place"
+            if arg in ("--expression", "--file"):
+                script_given, i = True, i + 1
+            script_given |= arg.startswith(("--expression=", "--file="))
+        elif arg.startswith("-") and len(arg) > 1:
+            for j, ch in enumerate(arg[1:], start=1):
+                if ch == "i":  # anything after it is the backup suffix
+                    in_place = True
+                    break
+                if ch in SCRIPT_OPTS[name]:
+                    script_given = True
+                    if j == len(arg) - 1:  # the script is the next word
+                        i += 1
+                    break
+        elif arg:  # macOS `sed -i ''` gives an empty word: a suffix, not a file
+            files.append(arg)
+        i += 1
+    if not in_place:
+        return []
+    return files if script_given else files[1:]  # else the first one is the script
+
+
+def write_targets(words: list[str]) -> list[tuple[str, str]]:
+    """(form, target) for each file this simple command writes by redirect, tee or sed/perl -i."""
+    found = []
+    for i, word in enumerate(words[:-1]):
+        nxt = words[i + 1]
+        if word in REDIRECTS or (word == ">&" and not re.fullmatch(r"\d*-?", nxt)):
+            found.append((word, nxt))
+    name = Path(words[0]).name
+    args = without_redirects(words[1:])
+    if name == "tee":
+        found += [("tee", a) for a in args if not a.startswith("-")]
+    elif name in SCRIPT_OPTS:
+        found += [(f"{name} -i", a) for a in in_place_files(name, args)]
+    return found
+
+
+def repo_file(target: str, cwd: str, top: str) -> str | None:
+    """`target` relative to the repo if writing it bypasses the edit guard, else None.
+
+    Allowed: paths outside the repo (/tmp, the scratchpad, /dev/null), gitignored paths other
+    than sections/, and targets the shell expands ($VAR, globs, ~): those can't be resolved here,
+    and the commit check still reads what they wrote.
+    """
+    if not target or target.startswith("~") or re.search(r"[$*?\[`]", target):
+        return None
+    root = Path(top).resolve()
+    try:
+        rel = (Path(cwd) / target).resolve().relative_to(root)
+    except ValueError:
+        return None
+    if rel.parts[:1] == ("sections",):
+        return rel.as_posix()
+    if not rel.parts or rel.parts[0] == ".git":
+        return None
+    ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", rel.as_posix()])
+    return None if ignored.returncode == 0 else rel.as_posix()
 
 
 # ── git commit: what is about to be committed ────────────────────────────────
@@ -229,7 +346,7 @@ if commit_at is not None:
     for words in commands[:commit_at]:
         if git_subcommand(words)[0] != "add":
             deny(
-                f"Commit blocked: `{shlex.join(words)}` runs before `git commit` in the same "
+                f"Commit blocked: `{show(words)}` runs before `git commit` in the same "
                 "command, so the guard can't see what it writes. Write first, then commit as its "
                 "own command so the guard sees the final content."
             )
@@ -283,6 +400,17 @@ if commit_at is not None:
             deny(
                 f"Commit blocked: `{manifest}` is staged without `{lock}`. Docker and CI install "
                 f"from the lockfile and fail on a stale one. Regenerate and stage `{lock}` too."
+            )
+
+top = git(cwd, "rev-parse", "--show-toplevel")
+for words in commands if top else []:
+    for form, target in write_targets(words):
+        rel = repo_file(target, cwd, top)
+        if rel:
+            deny(
+                f"Shell write blocked: `{form} {target}` writes `{rel}`, a repo file the edit "
+                "guard (guard_edits.py) never sees. Use the Edit or Write tool. Scratch output "
+                "goes in the session scratchpad or /tmp."
             )
 
 if re.search(CMD + r"(fly|flyctl)\s+deploy\b", cmd, re.M):

@@ -321,6 +321,97 @@ def test_commit_must_stand_alone_or_follow_git_add(repo, command, decision):
         assert "then commit as its own command" in _reason(proc)
 
 
+# ── guard_bash.py: shell writes to repo files (#76) ──────────────────────────
+
+
+@pytest.fixture
+def repo_with_files(repo):
+    """The repo with a tracked t.txt, and ignored/ and sections/ in .gitignore."""
+    path, git = repo
+    _put(path, "t.txt", "a\n")
+    _put(path, ".gitignore", "ignored/\nsections/\n")
+    _commit_raw(git, "t.txt", ".gitignore")
+    return path
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo x > t.txt",
+        "echo x >> t.txt",
+        "echo x >| t.txt",
+        "echo x &> t.txt",
+        "echo x &>> t.txt",
+        "echo x >& t.txt",
+        "cmd 2> t.txt",
+        "echo x>t.txt",
+        "(echo x) > t.txt",
+        "ls; echo x > t.txt",
+        "ls\necho x > t.txt",
+        "X=1 echo x > t.txt",
+        "echo x > sub/../t.txt",
+        "echo x | tee t.txt",
+        "echo x | tee -a t.txt",
+        "tee new.txt < /dev/null",
+        "sed -i 's/a/b/' t.txt",
+        "sed -i.bak 's/a/b/' t.txt",
+        "sed -i '' 's/a/b/' t.txt",
+        "sed -Ei 's/a/b/' t.txt",
+        "sed -e 's/a/b/' -i t.txt",
+        "sed --in-place 's/a/b/' t.txt",
+        "/usr/bin/sed -i 's/a/b/' t.txt",
+        "perl -pi -e 's/a/b/' t.txt",
+        "perl -i -pe 's/a/b/' t.txt",
+        "cat > t.txt <<EOF\nhello\nEOF",
+        "echo x > new.txt",  # untracked and not ignored: a repo file all the same
+        "echo x > sections/u/a.md",  # ignored, but runtime state is never hand-written
+    ],
+)
+def test_shell_write_to_a_repo_file_is_denied(repo_with_files, command):
+    proc = _run("guard_bash.py", {"cwd": str(repo_with_files), "tool_input": {"command": command}})
+    assert _decision(proc) == "deny"
+    assert "Use the Edit or Write tool" in _reason(proc)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # Targets outside the repo, fd redirects, ignored paths.
+        "echo x > /tmp/x",
+        "echo x > /private/tmp/claude-1/s/1/scratchpad/x",
+        "echo x > /dev/null",
+        "cmd > /dev/null 2>&1",
+        "echo x >&2",
+        "cmd 2>&-",
+        "echo x > ignored/out.txt",
+        "echo x | tee /tmp/x",
+        "tee /tmp/x 2>/dev/null",
+        "sed -i 's/a/b/' /tmp/x",
+        "sed -i '' 's/a/b/' /tmp/x",
+        "perl -pi -e 's/a/b/' /tmp/x",
+        # Look-alikes: quoted text, heredoc bodies, reads, no -i.
+        'echo "a > t.txt"',
+        "echo 'x | tee t.txt'",
+        "cat <<EOF\n> t.txt\ntee t.txt\nEOF",
+        "cat <<'EOF' > /tmp/x\necho x > t.txt\nEOF",
+        "cat <<-EOF >> /tmp/x\n\tsed -i s/a/b/ t.txt\n\tEOF",
+        'git commit -m "use sed -i on t.txt, or > t.txt"',
+        "grep '>' t.txt",
+        "cat < t.txt",
+        "cat <<< t.txt",
+        "sed 's/a/b/' t.txt",
+        "sed -n '1p' t.txt",
+        "perl -ne 'print' t.txt",
+        "cmp t.txt t.txt",
+        # Expanded by the shell: can't be resolved here (the commit check still reads them).
+        'echo x > "$OUT"',
+        "echo x > ~/x",
+    ],
+)
+def test_shell_write_allowed_targets_and_look_alikes(repo_with_files, command):
+    assert _bash(repo_with_files, command) is None
+
+
 # ── guard_edits.py ───────────────────────────────────────────────────────────
 
 
