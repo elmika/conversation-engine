@@ -18,7 +18,7 @@ from app.infra.persistence import db
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
 from app.main import app as main_app
 from app.settings import Settings
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 CID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.learning.infra.summary_snapshot import load_summary_snapshot, save_summary_snapshot
 from app.main import app as main_app
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 
 @pytest.fixture

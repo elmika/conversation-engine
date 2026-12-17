@@ -234,7 +234,7 @@ _SCENARIO_PROMPTS = {
 }
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0915  # #95
     ap = argparse.ArgumentParser(description="Compare candidate models on the chat-latency tier.")
     ap.add_argument("--base-url", default="http://localhost:8000")
     ap.add_argument("--db", default="data/chat.db", help="path to the SQLite DB (host side)")

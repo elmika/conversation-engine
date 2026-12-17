@@ -3,7 +3,7 @@ import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./CodeBlock";
 import { CourseOutlineLoadingIndicator } from "./CourseOutlineLoadingIndicator";
 
-// Matches the flow id in app/domain/setup_flow.py — the one turn worth a
+// Matches the flow id in app/learning/domain/setup_flow.py — the one turn worth a
 // dedicated "this may take a minute or two" loading state (see docs/roadmap.md item 3).
 const COURSE_OUTLINE_PROMPT_SLUG = "course-outline-proposal";
 

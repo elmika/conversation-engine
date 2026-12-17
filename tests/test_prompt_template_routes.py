@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app as main_app
-from tests.conftest import ADMIN_HEADERS
+from tests.support import ADMIN_HEADERS
 
 
 @pytest.fixture

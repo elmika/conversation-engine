@@ -246,7 +246,7 @@ def run_profile(base: str, db: str, profile: dict, model: str) -> dict:
                 pass
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0915  # #95
     ap = argparse.ArgumentParser(description="Compare candidate models on course-outline-proposal.")
     ap.add_argument("--base-url", default="http://localhost:8000")
     ap.add_argument(

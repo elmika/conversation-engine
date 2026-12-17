@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.application.ports import StreamEvent
 from app.main import app
 from app.settings import Settings
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 
 def _make_events() -> Iterable[StreamEvent]:

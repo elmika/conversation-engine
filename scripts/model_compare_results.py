@@ -115,7 +115,7 @@ class ResultsLog:
     def latest(self, key: str) -> dict | None:
         return self._latest.get(key)
 
-    def append(
+    def append(  # noqa: PLR0913  # #95
         self,
         *,
         key: str,

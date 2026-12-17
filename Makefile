@@ -20,7 +20,7 @@ logs: ## Follow logs for both services
 
 test: test-backend test-frontend ## Run all tests
 
-test-backend: ## Run backend tests on the working tree (T=tests/x.py for a subset; mounted, the build only refreshes deps)
+test-backend: ## Run backend tests on the working tree (T=tests/test_chat.py for a subset; mounted, the build only refreshes deps)
 	docker build -t $(IMAGE) . -q
 	docker run --rm -v "$(PWD)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
@@ -58,10 +58,10 @@ backup: ## Backup the SQLite database to data/backups/ with a timestamp
 
 check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) and the known folders
 	docker build -t $(IMAGE) . -q
-	docker run --rm $(IMAGE) python scripts/check_layers.py
+	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
-lint: ## Run ruff + the doc-reference check on the working tree (mounts the repo into the image)
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff check .
+lint: ## Run ruff (with fix-it hints), the file-length check and the doc-reference check on the working tree (mounts the repo into the image)
+	git ls-files | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
 	git ls-files | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)

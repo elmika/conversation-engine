@@ -9,10 +9,10 @@ from sqlalchemy import text
 from app.application.ports import LLMResult
 from app.main import app
 from app.settings import Settings
-from tests.conftest import ADMIN_HEADERS, TEST_USER
+from tests.support import ADMIN_HEADERS, TEST_USER
 
 
-def _make_llm_result(
+def _make_llm_result(  # noqa: PLR0913  # #94
     text: str = "Hi there",
     model: str = "gpt-4.1",
     ttfb_ms: int = 50,

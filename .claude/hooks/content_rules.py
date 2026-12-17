@@ -5,13 +5,12 @@ to each `git commit` (the files as they would be committed), so a file written b
 shell, `ruff --fix`, `git mv` plus a rewrite, the ruff PostToolUse hook) is checked before it lands.
 
 - `sections/` is runtime-only learner state (gitignored, lives on the volume): never hand-write it.
-- Layer rules: the contracts in pyproject.toml, through scripts/check_layers.py, so the hooks and
-  `make check-layers` can't drift apart.
+- Layer rules: the contracts in pyproject.toml, through layer_rules.py (beside this file), which
+  `make check-layers` also uses, so the hooks and the check can't drift apart.
 - Streaming scroll rule: never `behavior: "smooth"` in the frontend (checked on added text only).
 """
 
 import re
-import sys
 from pathlib import Path, PurePosixPath
 
 SECTIONS = (
@@ -44,7 +43,7 @@ def check(root: Path, rel: str, text: str, added: str) -> str | None:
 
     `text` is the whole file as it would be; `added` is only what this change adds (the smooth
     rule looks at that, so an existing line doesn't block an unrelated change). `root` is where
-    pyproject.toml and scripts/check_layers.py live.
+    pyproject.toml (the layer contracts) lives.
     """
     path = PurePosixPath(rel)
     top = path.parts[0] if path.parts else ""
@@ -59,16 +58,13 @@ def check(root: Path, rel: str, text: str, added: str) -> str | None:
 
 def _layers(root: Path, rel: str, text: str) -> str | None:
     try:
-        scripts = str(root / "scripts")
-        if scripts not in sys.path:
-            sys.path.insert(0, scripts)
-        import check_layers
+        import layer_rules  # this hook's own directory, never an agent-editable file
 
-        bad = check_layers.bad_imports(rel, text, check_layers.load_contracts(root))
+        bad = layer_rules.bad_imports(rel, text, layer_rules.load_contracts(root))
         if not bad:
             return None
         lines = ", ".join(f"line {n}: {m}" for n, m, _ in bad)
         broken = list(dict.fromkeys(contract for _, _, contract in bad))
-        return f"Layer rule: {rel} ({lines}).\n\n{check_layers.fix_message(broken)}"
+        return f"Layer rule: {rel} ({lines}).\n\n{layer_rules.fix_message(broken)}"
     except Exception as exc:
         raise RulesDidNotRun(f"{type(exc).__name__}: {exc}") from exc

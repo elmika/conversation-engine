@@ -19,7 +19,7 @@ from app.domain.prompt_template import resolve_file_sections
 logger = logging.getLogger(__name__)
 
 
-def synthesise_progress(
+def synthesise_progress(  # noqa: PLR0913  # #94
     messages: list[dict],
     slot_resolver: SlotResolver,
     llm: LLMPort,

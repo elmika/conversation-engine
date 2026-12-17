@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app as main_app
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 
 @pytest.fixture

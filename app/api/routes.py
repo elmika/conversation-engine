@@ -290,7 +290,7 @@ async def record_consent(
     "/conversations/stream",
     name="create_conversation_stream",
 )
-async def create_conversation_stream(
+async def create_conversation_stream(  # noqa: C901  # #67
     body: ConversationRequest,
     settings: Settings = Depends(get_settings),
     service: ConversationService = Depends(get_conversation_service),
@@ -307,7 +307,7 @@ async def create_conversation_stream(
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
     _check_input_length(messages, settings.max_input_chars)
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -407,7 +407,7 @@ async def create_conversation_stream(
     "/conversations/init-stream",
     name="init_session_stream",
 )
-async def init_session_stream(
+async def init_session_stream(  # noqa: C901, PLR0915  # #67
     user_id: str,
     body: InitSessionRequest = Body(default_factory=InitSessionRequest),
     service: ConversationService = Depends(get_conversation_service),
@@ -437,7 +437,7 @@ async def init_session_stream(
     course_content = resolver.resolve("course") if has_profile else None
     conv_name = _parse_md_h1(course_content) if course_content else None
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -648,7 +648,7 @@ async def append_conversation_turn(
     "/conversations/{conversation_id}/stream",
     name="append_conversation_turn_stream",
 )
-async def append_conversation_turn_stream(
+async def append_conversation_turn_stream(  # noqa: C901, PLR0915  # #67
     conversation_id: str,
     body: ConversationRequest,
     settings: Settings = Depends(get_settings),
@@ -665,7 +665,7 @@ async def append_conversation_turn_stream(
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
     _check_input_length(messages, settings.max_input_chars)
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -763,7 +763,7 @@ async def append_conversation_turn_stream(
     "/conversations/{conversation_id}/rewind/stream",
     name="rewind_conversation_stream",
 )
-async def rewind_conversation_stream(
+async def rewind_conversation_stream(  # noqa: C901  # #67
     conversation_id: str,
     body: ConversationRewindRequest,
     settings: Settings = Depends(get_settings),
@@ -781,7 +781,7 @@ async def rewind_conversation_stream(
       - done: final assistant message
     """
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _rewind_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -982,7 +982,7 @@ async def get_conversation_messages(
     "/conversations/{conversation_id}/end-session",
     response_model=EndSessionResponse,
 )
-async def end_session(
+async def end_session(  # noqa: PLR0913  # #93
     user_id: str,
     conversation_id: str,
     service: ConversationService = Depends(get_conversation_service),
@@ -1032,7 +1032,7 @@ async def end_session(
     "/conversations/{conversation_id}/complete-setup",
     response_model=CompleteSetupResponse,
 )
-async def complete_setup_route(
+async def complete_setup_route(  # noqa: PLR0913  # #93
     user_id: str,
     conversation_id: str,
     service: ConversationService = Depends(get_conversation_service),
@@ -1332,7 +1332,7 @@ async def admin_create_conversation(
 
 
 @admin_user_router.post("/conversations/init-stream", name="admin_init_session_stream")
-async def admin_init_session_stream(
+async def admin_init_session_stream(  # noqa: C901  # #67
     user_id: str,
     body: AdminInitSessionRequest = Body(default_factory=AdminInitSessionRequest),
     service: ConversationService = Depends(get_conversation_service),
@@ -1353,7 +1353,7 @@ async def admin_init_session_stream(
     course_content = FileSlotResolver(settings.sections_dir, user_id).resolve("course")
     conv_name = _parse_md_h1(course_content) if course_content else None
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -1498,7 +1498,7 @@ async def admin_append_conversation_turn(
 @admin_user_router.post(
     "/conversations/{conversation_id}/stream", name="admin_append_conversation_turn_stream"
 )
-async def admin_append_conversation_turn_stream(
+async def admin_append_conversation_turn_stream(  # noqa: C901, PLR0915  # #67
     conversation_id: str,
     user_id: str,
     body: AdminConversationRequest,
@@ -1509,7 +1509,7 @@ async def admin_append_conversation_turn_stream(
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
     _check_input_length(messages, settings.max_input_chars)
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:

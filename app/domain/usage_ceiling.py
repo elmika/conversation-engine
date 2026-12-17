@@ -31,7 +31,7 @@ def cap_message(scope: CapScope) -> str:
     return CAP_MESSAGES[scope]
 
 
-def check_caps(
+def check_caps(  # noqa: PLR0913  # #94
     *,
     session_spend_usd: float,
     user_daily_spend_usd: float,

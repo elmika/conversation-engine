@@ -80,6 +80,12 @@ if not lines:
 soft = [ln for ln in lines if CODE.search(ln).group(1) in SOFT]
 if len(soft) < len(lines):
     reason = "ruff check on the file you just edited:\n" + "\n".join(lines)
+    try:  # the size-limit fix-it hints (shared with `make lint` and CI); never at the block's cost
+        from lint_hints import hints_for  # this hook's own directory, never an agent-editable file
+
+        reason += "".join(f"\n- {h}" for h in hints_for(r.stdout))
+    except Exception:
+        pass
     out({"decision": "block", "reason": reason})
 context(
     "ruff (context only, may resolve with your next edit; the Stop gate and CI check it):\n"

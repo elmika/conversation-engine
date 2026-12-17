@@ -311,7 +311,7 @@ def _read_snapshot() -> dict[str, str]:
     return {mutant_id: rule for rule, mutant_id in rows}
 
 
-def main() -> int:
+def main() -> int:  # noqa: C901  # #95
     status, survivors = _mutmut_results()
     if not status:
         print("No mutmut results: run `mutmut run` first.")

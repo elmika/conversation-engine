@@ -187,7 +187,7 @@ REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
 SCRIPT_OPTS = {"sed": "ef", "perl": "eE"}  # short options whose argument is the script
 
 
-def in_place_files(name: str, args: list[str]) -> list[str]:
+def in_place_files(name: str, args: list[str]) -> list[str]:  # noqa: C901  # #91
     """The files `sed -i …` / `perl -pi …` rewrite; [] if it doesn't edit in place."""
     in_place, script_given, files = False, False, []
     i = 0

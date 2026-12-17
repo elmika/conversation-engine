@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from app.application.ports import LLMResult
 from app.main import app as main_app
-from tests.conftest import ADMIN_HEADERS, TEST_USER
+from tests.support import ADMIN_HEADERS, TEST_USER
 
 
 @pytest.fixture

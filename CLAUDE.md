@@ -10,9 +10,7 @@ Domain terms are in `docs/GLOSSARY.md`: use them in specs, issues, code and UI c
 
 Learn with AI (repo `conversation-engine`, see ADR 0006): a FastAPI + LLM (OpenAI, Anthropic) learning platform with a
 Next.js frontend (`frontend/`, BFF proxy) and a hexagonal backend (`app/`) in four layers, lowest
-first: Chat, Identity, Learning, School (ADR 0011). A layer never imports a higher one or a lower
-one's `infra`, and inside each layer the rings run domain ⊂ application ⊂ infra, with every domain
-ring pure: `make check-layers`.
+first: Chat, Identity, Learning, School (ADR 0011).
 
 - Everything runs in Docker. There's no local Python or Node. `make help` lists the tasks.
 - Prompts live in `prompts/*.md` and are upserted into SQLite on every startup, so admin-UI edits
@@ -25,9 +23,8 @@ ring pure: `make check-layers`.
 ## Gates
 
 - **Factory-setup sprint:** training branches PR into `factory-setup`. The user pushes and opens
-  the PR (a hook blocks `git push`): commit, and leave the PR body in a file. Outside the sprint,
-  `main` changes only through a PR (`make merge BRANCH=<branch>`). Report status and leave the
-  merge decision to the user.
+  the PR: commit, and leave the PR body in a file. Report status and leave the merge decision to
+  the user. Proving a check with planted violations: follow `docs/agents/planted-gate.md`.
 - A user-facing change isn't done until the real flow has run against `make up`, not just the unit
   tests. Say what was exercised and what wasn't. Details are in the `verification-gate` skill.
 - **Updating `docs/features.md` is mandatory as the last step of any task that touches
@@ -36,10 +33,7 @@ ring pure: `make check-layers`.
   (`api-docs` skill).
 
 Mechanical rules are hooks (`.claude/hooks/`, and `scripts/git-hooks/pre-push`, which runs ruff as CI
-does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`. A PreToolUse hook
-runs before any of the command does, so it sees the tree as it was, and a denial skips the whole
-command: `guard_bash.py` denies a `git commit` that follows anything but `git add`. Write a commit
-message with the Write tool first.
+does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`.
 
 ## Agent skills
 

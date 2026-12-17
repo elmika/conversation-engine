@@ -20,7 +20,7 @@ _engine: Optional[Engine] = None
 SessionLocal: Optional[sessionmaker[Session]] = None
 
 
-def init_engine(database_url: str) -> None:
+def init_engine(database_url: str) -> None:  # noqa: C901  # #94
     """Initialise global engine and session factory."""
     global _engine, SessionLocal
     if _engine is not None:
