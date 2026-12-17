@@ -74,12 +74,27 @@ def test_non_python_files_are_not_measured(tmp_path):
 def test_the_tree_meets_its_limits():
     if shutil.which("git") is None:
         pytest.skip("needs git")
-    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
-    if tracked.returncode != 0:
-        pytest.skip("needs git")
-    from lint import load_limits
+    from lint import _tracked, load_limits
 
-    assert file_length_problems(tracked.stdout.splitlines(), load_limits()) == []
+    error = None
+    try:
+        tracked = _tracked([])
+    except SystemExit as e:  # git failed or listed no files: say so, not "every ceiling untracked"
+        error = str(e.code)
+    if error:
+        pytest.fail(error, pytrace=False)
+    assert file_length_problems(tracked, load_limits()) == []
+
+
+def test_an_empty_tracked_list_is_an_error_not_a_list_of_untracked_ceilings(monkeypatch):
+    import io
+
+    from lint import _tracked
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n"))
+    with pytest.raises(SystemExit) as e:
+        _tracked(["--tracked-stdin"])
+    assert "--tracked-stdin got no files" in str(e.value.code)
 
 
 def test_hints_name_the_shape_to_move_to_once_per_rule():

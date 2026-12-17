@@ -84,12 +84,23 @@ def file_length_problems(tracked: list[str], limits: dict, root: Path = ROOT) ->
 
 
 def _tracked(argv: list[str]) -> list[str]:
+    """The tracked files; exits with an error rather than checking an empty list."""
     if "--tracked-stdin" in argv:
-        return [line for line in sys.stdin.read().splitlines() if line]
-    result = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
-    if result.returncode != 0:
-        sys.exit("lint.py: git ls-files failed; pipe the list in with --tracked-stdin.")
-    return result.stdout.splitlines()
+        tracked = [line for line in sys.stdin.read().splitlines() if line]
+        source = "--tracked-stdin got"
+    else:
+        result = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
+        if result.returncode != 0:
+            sys.exit("lint.py: git ls-files failed; pipe the list in with --tracked-stdin.")
+        tracked = [line for line in result.stdout.splitlines() if line]
+        source = "git ls-files returned"
+    if not tracked:
+        sys.exit(
+            f"lint.py: {source} no files, so the file-length check can't run. Run "
+            f"`git ls-files | wc -l` in {ROOT}: if it prints 0 there too, git can't read the "
+            "index (a concurrent git command, or a git too old for the index format)."
+        )
+    return tracked
 
 
 def _ruff() -> bool:
