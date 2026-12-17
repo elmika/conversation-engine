@@ -18,11 +18,7 @@ from pathlib import Path
 
 import tomllib
 
-# Labels for the `layers` contract's entries, highest first.
-LAYER_NAMES = ("API edge", "Learning", "Identity", "Chat")
-
-# Files that belong to no layer.
-UNLAYERED = {"app/__init__.py", "app/settings.py"}
+ROOT = Path(__file__).resolve().parents[2]
 
 LAYER_MODEL = """\
 Layer model (ADR 0011). Four layers, lowest last; a layer may import itself and the layers below
@@ -87,7 +83,7 @@ FIXES = {
 }
 
 
-def load_contracts(root: Path) -> list[dict]:
+def load_contracts(root: Path = ROOT) -> list[dict]:
     config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     return config["tool"]["importlinter"]["contracts"]
 
@@ -122,26 +118,8 @@ def _positions(module: str, contract: dict) -> list[tuple[str | None, int]]:
     return found
 
 
-def layer_of(module: str, contracts: list[dict]) -> int | None:
-    """Index into LAYER_NAMES (0 is the highest layer), or None if the module has no layer."""
-    layers = next(c for c in contracts if c["id"] == "layers")
-    return _index_in(module, layers, None)
-
-
-def module_name(rel: str) -> str:
+def _module_name(rel: str) -> str:
     return rel.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
-
-
-def outside_a_ring(module: str, contracts: list[dict]) -> bool:
-    """True if `module` sits inside a container of a ring contract but in none of its rings."""
-    for contract in contracts:
-        if contract["type"] != "layers":
-            continue
-        for container in contract.get("containers") or []:
-            inside = module != container and _matches(module, container)
-            if inside and _index_in(module, contract, container) is None:
-                return True
-    return False
 
 
 def _imports(source: str, rel: str) -> list[tuple[int, list[str]]]:
@@ -164,7 +142,7 @@ def bad_imports(rel: str, source: str, contracts: list[dict]) -> list[tuple[int,
         imports = _imports(source, rel)
     except SyntaxError:
         return []
-    importer = module_name(rel)
+    importer = _module_name(rel)
     bad: list[tuple[int, str, str]] = []
     for line, candidates in imports:
         for contract in contracts:

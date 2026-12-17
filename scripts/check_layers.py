@@ -23,13 +23,36 @@ ROOT = Path(__file__).resolve().parent.parent
 
 sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
 from layer_rules import (  # noqa: E402
-    UNLAYERED,
+    _index_in,
+    _matches,
+    _module_name,
     fix_message,
-    layer_of,
     load_contracts,
-    module_name,
-    outside_a_ring,
 )
+
+# Labels for the `layers` contract's entries, highest first.
+LAYER_NAMES = ("API edge", "Learning", "Identity", "Chat")
+
+# Files that belong to no layer.
+UNLAYERED = {"app/__init__.py", "app/settings.py"}
+
+
+def layer_of(module: str, contracts: list[dict]) -> int | None:
+    """Index into LAYER_NAMES (0 is the highest layer), or None if the module has no layer."""
+    layers = next(c for c in contracts if c["id"] == "layers")
+    return _index_in(module, layers, None)
+
+
+def _outside_a_ring(module: str, contracts: list[dict]) -> bool:
+    """True if `module` sits inside a container of a ring contract but in none of its rings."""
+    for contract in contracts:
+        if contract["type"] != "layers":
+            continue
+        for container in contract.get("containers") or []:
+            inside = module != container and _matches(module, container)
+            if inside and _index_in(module, contract, container) is None:
+                return True
+    return False
 
 
 def unknown_files(root: Path, contracts: list[dict]) -> list[str]:
@@ -40,7 +63,8 @@ def unknown_files(root: Path, contracts: list[dict]) -> list[str]:
         for f in files
         if f not in UNLAYERED
         and (
-            layer_of(module_name(f), contracts) is None or outside_a_ring(module_name(f), contracts)
+            layer_of(_module_name(f), contracts) is None
+            or _outside_a_ring(_module_name(f), contracts)
         )
     ]
 
