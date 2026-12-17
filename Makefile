@@ -67,8 +67,9 @@ lint: ## Run ruff + the doc-reference check on the working tree (mounts the repo
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .
 
-hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main)
+hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main); new branches track only a same-named remote
 	git config core.hooksPath scripts/git-hooks
+	git config branch.autoSetupMerge simple
 
 merge: ## Merge BRANCH into main via a GitHub PR once its CI passes (merge commit, like --no-ff)
 	@test -n "$(BRANCH)" || { echo "usage: make merge BRANCH=<branch>"; exit 1; }
