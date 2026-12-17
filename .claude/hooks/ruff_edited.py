@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""PostToolUse(Edit|Write|MultiEdit): ruff on the Python file just edited (B5, issue #88).
+
+- `ruff format` is applied to the file: it's deterministic, and CI's `ruff format --check` wants it.
+- `ruff check` runs without --fix. An autofix mid-way through a multi-edit change can delete an
+  import the next edit needs.
+- F401/F841 (unused import or variable) are reported as context only, because they're often
+  transient until the next edit. The Stop gate and CI still catch real leftovers.
+  Any other violation blocks, which sends it back to the agent.
+
+Ruff is the venv's `ruff` when it's on PATH (image, CI), else `uvx ruff@<uv.lock version>`
+(the host, like scripts/git-hooks/pre-push).
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SOFT = {"F401", "F841"}
+
+
+def out(payload: dict) -> None:
+    print(json.dumps(payload))
+    sys.exit(0)
+
+
+def context(text: str) -> None:
+    out({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}})
+
+
+def ruff_cmd(root: Path) -> list[str] | None:
+    if shutil.which("ruff"):
+        return ["ruff"]
+    if not shutil.which("uvx"):
+        return None
+    m = re.search(r'^name = "ruff"\nversion = "([^"]+)"', _read(root / "uv.lock"), re.M)
+    return ["uvx", "--quiet", f"ruff@{m.group(1) if m else 'latest'}"]
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+data = json.load(sys.stdin)
+root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".").resolve()
+fp = (data.get("tool_input") or {}).get("file_path") or ""
+path = Path(fp).resolve() if fp else None
+if path is None or path.suffix != ".py" or not path.is_file():
+    sys.exit(0)
+try:
+    path.relative_to(root)
+except ValueError:
+    sys.exit(0)  # outside the repo: not our business
+
+ruff = ruff_cmd(root)
+if ruff is None:
+    context("ruff didn't run on this edit (no ruff or uvx on PATH). Run `make lint`.")
+
+
+def run(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([*ruff, *args], cwd=root, capture_output=True, text=True, timeout=25)
+
+
+run("format", "--force-exclude", "--quiet", str(path))
+r = run("check", "--force-exclude", "--no-fix", "--output-format", "concise", str(path))
+if r.returncode == 0:
+    sys.exit(0)
+CODE = re.compile(r":\d+:\d+: ([A-Z]+\d+)")
+lines = [ln for ln in r.stdout.splitlines() if CODE.search(ln)]
+if not lines:
+    context(f"ruff check didn't run cleanly on {path.name}:\n{(r.stdout + r.stderr).strip()}")
+soft = [ln for ln in lines if CODE.search(ln).group(1) in SOFT]
+if len(soft) < len(lines):
+    reason = "ruff check on the file you just edited:\n" + "\n".join(lines)
+    out({"decision": "block", "reason": reason})
+context(
+    "ruff (context only, may resolve with your next edit; the Stop gate and CI check it):\n"
+    + "\n".join(soft)
+)

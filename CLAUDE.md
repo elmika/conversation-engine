@@ -35,9 +35,8 @@ ring pure: `make check-layers`.
 - A backend API change also updates `docs/openapi.yml` and `docs/postman_collection.json`
   (`api-docs` skill).
 
-Mechanical rules are hooks, tested in `tests/test_claude_hooks.py`: `.claude/hooks/` (PreToolUse)
-and `scripts/git-hooks/pre-push` (ruff, as CI runs it; install once with `make hooks`). The
-PreToolUse hooks match text, not shell syntax, and a denial skips the whole command. Write a commit
+Mechanical rules are hooks (`.claude/hooks/`, and `scripts/git-hooks/pre-push`, which runs ruff as CI
+does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`. The PreToolUse hooks match text, not shell syntax, and a denial skips the whole command. Write a commit
 message with the Write tool first, then run `git commit -F <file>` as its own command.
 
 ## Agent skills

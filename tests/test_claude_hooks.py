@@ -4,7 +4,8 @@ A hook that crashes doesn't block anything, so a broken guard fails silently. Th
 directions: what each hook blocks, and the look-alikes it must let through (a commit message that
 merely mentions `git push`, an `app/api` import).
 
-Skipped where .claude/ isn't present (the Docker test image doesn't copy it); CI runs them.
+`make test-backend` mounts the working tree into an image with git and jq, so these run there as in
+CI. They skip only where .claude/ isn't present (a bare `docker run` of the image).
 """
 
 import json
@@ -24,9 +25,9 @@ pytestmark = pytest.mark.skipif(not HOOKS.is_dir(), reason=".claude/hooks not in
 FLY_DEPLOY = "fly" + " deploy"  # split so this file never trips the hook it tests
 
 
-def _run(script: str, payload: dict) -> subprocess.CompletedProcess:
+def _run(script: str, payload: dict, **env_extra: str) -> subprocess.CompletedProcess:
     cmd = [str(HOOKS / script)] if script.endswith(".sh") else [sys.executable, str(HOOKS / script)]
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT), **env_extra}
     return subprocess.run(cmd, input=json.dumps(payload), capture_output=True, text=True, env=env)
 
 
@@ -263,6 +264,185 @@ def test_guard_edits_prompt_model_change_adds_reminder():
     proc = _edit("prompts/x.md", old_string="a", new_string="model: claude-x")
     assert _decision(proc) is None
     assert "ConsentScreen" in json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+# ── stop_tests.py (Stop) ─────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def gate(repo, tmp_path_factory):
+    """Runs the Stop hook on the throwaway repo with a fake test command.
+
+    The fake command records each target it runs in a file outside the repo, and fails while the
+    `fail` flag file exists, so neither changes the tree the gate fingerprints.
+    """
+    path, git = repo
+    side = tmp_path_factory.mktemp("gate")
+    runs, fail = side / "runs.txt", side / "fail"
+    cmd = f'echo "$STOP_GATE_TARGET" >> {runs}; echo "boom in $STOP_GATE_TARGET"; test ! -e {fail}'
+
+    def stop(active=False):
+        proc = _run(
+            "stop_tests.py", {"cwd": str(path), "stop_hook_active": active}, STOP_GATE_CMD=cmd
+        )
+        assert proc.returncode == 0, proc.stderr
+        return json.loads(proc.stdout) if proc.stdout.strip() else {}
+
+    def ran():
+        targets = runs.read_text().split() if runs.exists() else []
+        runs.unlink(missing_ok=True)
+        return targets
+
+    return path, git, stop, ran, fail
+
+
+def test_stop_gate_clean_tree_runs_nothing(gate):
+    _, _, stop, ran, _ = gate
+    assert stop() == {}
+    assert ran() == []
+
+
+def test_stop_gate_blocks_on_red_and_reuses_the_result(gate):
+    path, _, stop, ran, fail = gate
+    fail.touch()
+    (path / "tests_x.py").write_text("x")  # untracked files count
+    out = stop()
+    assert out["decision"] == "block"
+    assert "make test-backend failed" in out["reason"]
+    assert "boom in test-backend" in out["reason"]
+    assert ran() == ["test-backend"]
+    # Same tree, agent tries to stop again without a change: cached failure, no rerun.
+    assert stop(active=True)["decision"] == "block"
+    assert ran() == []
+
+
+def test_stop_gate_green_allows_and_is_not_rerun(gate):
+    path, _, stop, ran, _ = gate
+    (path / "a.py").write_text("x")
+    assert stop() == {}
+    assert ran() == ["test-backend"]
+    assert stop() == {}
+    assert ran() == []
+
+
+def test_stop_gate_failing_target_reruns_until_green(gate):
+    path, _, stop, ran, fail = gate
+    fail.touch()
+    (path / "a.py").write_text("x")
+    assert stop()["decision"] == "block"
+    fail.unlink()
+    (path / "frontend").mkdir()
+    (path / "frontend" / "b.ts").write_text("x")  # only frontend changed since, but backend was red
+    assert stop(active=True) == {}
+    assert ran() == ["test-backend", "test-backend", "test-frontend"]
+
+
+@pytest.mark.parametrize(
+    "rel, target",
+    [
+        ("frontend/x.ts", "test-frontend"),
+        ("docs/x.md", "test-backend"),
+        ("app/x.py", "test-backend"),
+    ],
+)
+def test_stop_gate_scopes_the_target(gate, rel, target):
+    path, _, stop, ran, _ = gate
+    (path / rel).parent.mkdir(parents=True, exist_ok=True)
+    (path / rel).write_text("x")
+    stop()
+    assert ran() == [target]
+
+
+def test_stop_gate_ends_red_after_three_blocks(gate):
+    path, _, stop, _, fail = gate
+    fail.touch()
+    (path / "a.py").write_text("x")
+    assert [stop(active=i > 0).get("decision") for i in range(3)] == ["block"] * 3
+    out = stop(active=True)
+    assert "decision" not in out
+    assert "still failing after 3 attempts; turn ended red" in out["systemMessage"]
+
+
+def test_stop_gate_new_turn_gets_its_tries_back(gate):
+    """A turn that ended red doesn't leave the next turn with zero tries."""
+    path, _, stop, _, fail = gate
+    fail.touch()
+    (path / "a.py").write_text("x")
+    for i in range(4):
+        stop(active=i > 0)  # 3 blocks, then ended red
+    assert stop(active=False)["decision"] == "block"  # first stop of the next turn
+    assert stop(active=True)["decision"] == "block"
+
+
+def test_stop_gate_state_lives_in_the_git_dir_of_a_worktree(gate, tmp_path_factory):
+    path, git, stop, _, _ = gate
+    wt = tmp_path_factory.mktemp("wt") / "w"
+    git("worktree", "add", "-q", str(wt))
+    assert (wt / ".git").is_file()
+    (wt / "a.py").write_text("x")
+    proc = _run("stop_tests.py", {"cwd": str(wt)}, STOP_GATE_CMD="true")
+    assert proc.returncode == 0, proc.stderr
+    wt_git_dir = Path(
+        subprocess.run(
+            ["git", "-C", str(wt), "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    assert (wt_git_dir / "claude-stop-gate.json").is_file()
+    assert "result=pass decision=allow" in (wt_git_dir / "claude-stop-gate.log").read_text()
+    assert not (path / ".git" / "claude-stop-gate.json").exists()
+
+
+# ── ruff_edited.py (PostToolUse) ─────────────────────────────────────────────
+
+
+def _ruff(project, rel, content):
+    f = project / rel
+    f.write_text(content)
+    proc = _run(
+        "ruff_edited.py",
+        {"tool_input": {"file_path": str(f)}},
+        CLAUDE_PROJECT_DIR=str(project),
+    )
+    assert proc.returncode == 0, proc.stderr
+    return f, (json.loads(proc.stdout) if proc.stdout.strip() else {})
+
+
+@pytest.mark.skipif(
+    shutil.which("ruff") is None and shutil.which("uvx") is None, reason="needs ruff or uvx"
+)
+class TestRuffEdited:
+    def test_clean_file_says_nothing(self, tmp_path):
+        assert _ruff(tmp_path, "a.py", "x = 1\n")[1] == {}
+
+    def test_formats_in_place(self, tmp_path):
+        f, out = _ruff(tmp_path, "a.py", "x=[1,2]\n")
+        assert out == {}
+        assert f.read_text() == "x = [1, 2]\n"
+
+    def test_unused_import_is_context_not_a_block(self, tmp_path):
+        _, out = _ruff(tmp_path, "a.py", "import os\n")
+        assert "decision" not in out
+        assert "F401" in out["hookSpecificOutput"]["additionalContext"]
+
+    def test_other_violation_blocks(self, tmp_path):
+        _, out = _ruff(tmp_path, "a.py", "import os\nprint(undefined_name)\n")
+        assert out["decision"] == "block"
+        assert "F821" in out["reason"]
+        assert "F401" in out["reason"]
+
+    def test_non_python_and_outside_repo_are_ignored(self, tmp_path, tmp_path_factory):
+        assert _ruff(tmp_path, "a.md", "import os\n")[1] == {}
+        outside = tmp_path_factory.mktemp("outside") / "b.py"
+        outside.write_text("import os\n")
+        proc = _run(
+            "ruff_edited.py",
+            {"tool_input": {"file_path": str(outside)}},
+            CLAUDE_PROJECT_DIR=str(tmp_path),
+        )
+        assert proc.stdout == ""
 
 
 # ── git pre-push hook ────────────────────────────────────────────────────────

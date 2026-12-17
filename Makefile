@@ -20,9 +20,11 @@ logs: ## Follow logs for both services
 
 test: test-backend test-frontend ## Run all tests
 
-test-backend: ## Run backend tests (builds image first)
-	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE) python -m pytest -q
+test-backend: ## Run backend tests on the working tree (mounted; the image build only refreshes deps)
+	docker build -t $(IMAGE) . -q
+	docker run --rm -v "$(PWD)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+		$(IMAGE) python -m pytest -q -p no:cacheprovider
 
 mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it against the 85% bar (scripts/mutation_score.py)
 	docker build -t $(IMAGE) .
@@ -65,8 +67,9 @@ lint: ## Run ruff + the doc-reference check on the working tree (mounts the repo
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .
 
-hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main)
+hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main); new branches track only a same-named remote
 	git config core.hooksPath scripts/git-hooks
+	git config branch.autoSetupMerge simple
 
 merge: ## Merge BRANCH into main via a GitHub PR once its CI passes (merge commit, like --no-ff)
 	@test -n "$(BRANCH)" || { echo "usage: make merge BRANCH=<branch>"; exit 1; }
