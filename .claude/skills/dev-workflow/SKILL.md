@@ -23,8 +23,7 @@ Both `app/` and `prompts/` are volume-mounted and uvicorn runs with `--reload`, 
 **Backend tests:**
 ```bash
 make test-backend
-# or, for a single file/test (same mount as make test-backend):
-docker run --rm -v "$PWD":/src -w /src conversation-engine python -m pytest -p no:cacheprovider tests/test_chat.py
+make test-backend T=tests/test_claude_hooks.py   # a file, a node id, or `-k expr`
 ```
 
 `make test-backend` runs pytest on the mounted working tree, so a rebuild is only needed after a

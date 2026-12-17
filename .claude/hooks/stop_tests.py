@@ -9,7 +9,10 @@
   time is rerun until it passes.
 - Red: block, with the failure tail as the reason. Loop guard: after 3 blocks in a row in one turn,
   the turn ends with a systemMessage saying it ended red. The counter resets on green, and at the
-  first stop attempt of a new turn (stop_hook_active false).
+  first stop attempt of a new turn (stop_hook_active false). Tool calls between attempts don't
+  reset it: stop_hook_active stays true for the rest of the turn (seen live, B5 part 1b).
+- Every systemMessage (ended red, skipped, timeout) is also written to the log line as
+  `message="…"`, because only the user sees it.
 - If Docker isn't running, the gate can't run: the turn ends, with a systemMessage saying so.
 
 State and log live in `git rev-parse --absolute-git-dir` (never tracked; a worktree gets its own).
@@ -79,12 +82,19 @@ base = state.get("tree") or git(root, "rev-parse", "HEAD^{tree}") or EMPTY_TREE
 failing = set(state.get("failing", []))
 
 
-def log(targets: set[str], result: str, decision: str, seconds: float) -> None:
+def log(targets: set[str], result: str, decision: str, seconds: float, message: str = "") -> None:
     stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     line = f"{stamp} tree={tree[:12]} targets={','.join(sorted(targets)) or '-'} "
-    line += f"result={result} decision={decision} seconds={seconds:.1f}\n"
+    line += f"result={result} decision={decision} seconds={seconds:.1f}"
+    line += f" message={json.dumps(message)}\n" if message else "\n"
     with log_path.open("a") as f:
         f.write(line)
+
+
+def end_turn(targets: set[str], result: str, decision: str, seconds: float, message: str) -> None:
+    """Let the turn end with a systemMessage. Only the user sees it, so the log keeps a copy."""
+    log(targets, result, decision, seconds, message)
+    emit({"systemMessage": message})
 
 
 def save() -> None:
@@ -103,8 +113,7 @@ if targets:
     cmd = os.environ.get("STOP_GATE_CMD")
     if cmd is None:
         if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
-            log(targets, "skipped", "allow", 0)
-            emit({"systemMessage": "Stop gate didn't run: Docker isn't running."})
+            end_turn(targets, "skipped", "allow", 0, "Stop gate didn't run: Docker isn't running.")
         cmd = 'make "$STOP_GATE_TARGET"'
     failing, outputs = set(), []
     for target in sorted(targets):
@@ -118,12 +127,13 @@ if targets:
                 timeout=RUN_TIMEOUT,
             )
         except subprocess.TimeoutExpired:
-            log(targets, "timeout", "allow", time.monotonic() - started)
-            emit(
-                {
-                    "systemMessage": f"Stop gate didn't finish: make {target} took over "
-                    f"{RUN_TIMEOUT}s, so the tests weren't checked."
-                }
+            end_turn(
+                targets,
+                "timeout",
+                "allow",
+                time.monotonic() - started,
+                f"Stop gate didn't finish: make {target} took over {RUN_TIMEOUT}s, so the tests "
+                "weren't checked.",
             )
         if r.returncode != 0:
             failing.add(target)
@@ -143,8 +153,13 @@ if not failing:
 names = ", ".join(f"make {t}" for t in sorted(failing))
 if state.get("blocks", 0) >= MAX_BLOCKS:
     save()
-    log(checked, "fail", "allow-red", seconds)
-    emit({"systemMessage": f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red."})
+    end_turn(
+        checked,
+        "fail",
+        "allow-red",
+        seconds,
+        f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red.",
+    )
 
 state["blocks"] = state.get("blocks", 0) + 1
 save()

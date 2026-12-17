@@ -587,6 +587,10 @@ def test_stop_gate_ends_red_after_three_blocks(gate):
     out = stop(active=True)
     assert "decision" not in out
     assert "still failing after 3 attempts; turn ended red" in out["systemMessage"]
+    # Only the user sees a systemMessage: the log keeps a copy the agent can read.
+    last = (path / ".git" / "claude-stop-gate.log").read_text().splitlines()[-1]
+    assert "decision=allow-red" in last
+    assert f"message={json.dumps(out['systemMessage'])}" in last
 
 
 def test_stop_gate_new_turn_gets_its_tries_back(gate):
@@ -652,6 +656,15 @@ class TestRuffEdited:
         _, out = _ruff(tmp_path, "a.py", "import os\n")
         assert "decision" not in out
         assert "F401" in out["hookSpecificOutput"]["additionalContext"]
+
+    def test_long_line_is_context_not_a_block(self, tmp_path):
+        # Often fixed by the next edit of a multi-edit change; the Stop gate and CI still check it.
+        (tmp_path / "pyproject.toml").write_text(
+            '[tool.ruff]\nline-length = 20\n[tool.ruff.lint]\nselect = ["E", "F"]\n'
+        )
+        _, out = _ruff(tmp_path, "a.py", 'x = "a string longer than twenty"\n')
+        assert "decision" not in out
+        assert "E501" in out["hookSpecificOutput"]["additionalContext"]
 
     def test_other_violation_blocks(self, tmp_path):
         _, out = _ruff(tmp_path, "a.py", "import os\nprint(undefined_name)\n")

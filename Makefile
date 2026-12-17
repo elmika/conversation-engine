@@ -20,11 +20,11 @@ logs: ## Follow logs for both services
 
 test: test-backend test-frontend ## Run all tests
 
-test-backend: ## Run backend tests on the working tree (mounted; the image build only refreshes deps)
+test-backend: ## Run backend tests on the working tree (T=tests/x.py for a subset; mounted, the build only refreshes deps)
 	docker build -t $(IMAGE) . -q
 	docker run --rm -v "$(PWD)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
-		$(IMAGE) python -m pytest -q -p no:cacheprovider
+		$(IMAGE) python -m pytest -q -p no:cacheprovider $(T)
 
 mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it against the 85% bar (scripts/mutation_score.py)
 	docker build -t $(IMAGE) .

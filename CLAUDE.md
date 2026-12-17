@@ -36,8 +36,10 @@ ring pure: `make check-layers`.
   (`api-docs` skill).
 
 Mechanical rules are hooks (`.claude/hooks/`, and `scripts/git-hooks/pre-push`, which runs ruff as CI
-does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`. The PreToolUse hooks match text, not shell syntax, and a denial skips the whole command. Write a commit
-message with the Write tool first, then run `git commit -F <file>` as its own command.
+does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`. A PreToolUse hook
+runs before any of the command does, so it sees the tree as it was, and a denial skips the whole
+command: `guard_bash.py` denies a `git commit` that follows anything but `git add`. Write a commit
+message with the Write tool first.
 
 ## Agent skills
 
