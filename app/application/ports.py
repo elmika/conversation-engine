@@ -29,7 +29,7 @@ class LearningFlowPort(Protocol):
     layer bound, mirroring SlotResolver above.
     """
 
-    def resolve_effective_prompt(
+    def resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         flow_slug: Optional[str],
         conv_meta: Optional[dict],
@@ -77,7 +77,7 @@ class NullLearningFlow:
     bound — the counterpart to FileSlotResolver's role for SlotResolver.
     """
 
-    def resolve_effective_prompt(
+    def resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         flow_slug: Optional[str],
         conv_meta: Optional[dict],
@@ -189,7 +189,7 @@ class ConversationRepo(Protocol):
         """
         ...
 
-    def record_run(
+    def record_run(  # noqa: PLR0913  # #93
         self,
         conversation_id: str,
         assistant_message_id: int,

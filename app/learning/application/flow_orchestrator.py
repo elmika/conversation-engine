@@ -50,7 +50,7 @@ class LearningFlowOrchestrator:
     Reached from ConversationService via LearningFlowPort.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # #93
         self,
         uow_factory: Callable[[], UnitOfWork],
         llm: LLMPort,
@@ -66,7 +66,7 @@ class LearningFlowOrchestrator:
         self._user_id = user_id
         self._sessions = sessions or UnitOfWorkSessionRepository(uow_factory, user_id)
 
-    def resolve_effective_prompt(
+    def resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         flow_slug: Optional[str],
         conv_meta: Optional[dict],

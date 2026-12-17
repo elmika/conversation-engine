@@ -42,8 +42,10 @@ jobs:
         id: install
         run: uv sync --locked --no-build
 
+      # Ruff, plus a fix-it hint for each size limit it reports, plus the file-length check
+      # (scripts/lint.py, the same as `make lint`).
       - name: Ruff lint
-        run: ruff check .
+        run: python scripts/lint.py
 
       - name: Doc references
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

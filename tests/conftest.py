@@ -1,68 +1,21 @@
 """Pytest fixtures."""
 
 import os
-from collections.abc import Iterable
 from pathlib import Path
-from typing import Optional
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.application.ports import LLMResult, StreamEvent
+# Shared values and the FakeLLM live in tests/support.py: tests import them from there (#77).
+from tests.support import TEST_ADMIN_TOKEN, FakeLLM
 
 # In-memory SQLite for tests (db.init_engine uses StaticPool so one connection is shared).
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 # Static admin token for tests exercising admin-gated routes.
-os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
-
-# Stable user_id used across all HTTP-level tests.
-TEST_USER = "test-user"
-
-TEST_ADMIN_TOKEN = "test-admin-token"
-ADMIN_HEADERS = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
-
-
-class FakeLLM:
-    """Test double for LLMPort — never constructs a provider client or hits the network.
-
-    The lifespan builds this instead of OpenAILLMAdapter and AnthropicLLMAdapter
-    under test (see _no_real_llm_in_tests), so the suite needs no OPENAI_API_KEY
-    or ANTHROPIC_API_KEY and never talks to an external service. Tests that
-    assert on specific model output override `get_llm` with their own mock; this
-    fake just lets the app boot and serves tests that don't care what the model
-    returns.
-    """
-
-    def __init__(self, settings: object = None) -> None:  # matches <Provider>LLMAdapter(settings)
-        pass
-
-    def complete(
-        self, instructions: str, messages: list[dict[str, str]], model: Optional[str] = None
-    ) -> LLMResult:
-        return LLMResult(
-            text="",
-            model=model or "fake",
-            ttfb_ms=0,
-            total_ms=0,
-            input_tokens=0,
-            output_tokens=0,
-        )
-
-    def stream(
-        self, instructions: str, messages: list[dict[str, str]], model: Optional[str] = None
-    ) -> Iterable[StreamEvent]:
-        yield StreamEvent(
-            type="final",
-            text="",
-            model=model or "fake",
-            ttfb_ms=0,
-            total_ms=0,
-            input_tokens=0,
-            output_tokens=0,
-        )
+os.environ.setdefault("ADMIN_TOKEN", TEST_ADMIN_TOKEN)
 
 
 @pytest.fixture(autouse=True, scope="session")

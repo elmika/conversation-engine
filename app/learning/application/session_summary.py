@@ -51,7 +51,7 @@ def parse_module_checklist(progress_content: str) -> Optional[dict]:
     return {"module_number": module_number, "items": items}
 
 
-def build_session_summary(slot_resolver: SlotResolver) -> dict:
+def build_session_summary(slot_resolver: SlotResolver) -> dict:  # noqa: C901  # #94
     """Extract session summary from course and progress content.
 
     Returns: {course_name: str|None, modules: list[{title, status, checklist}],

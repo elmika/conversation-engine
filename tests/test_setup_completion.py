@@ -9,7 +9,7 @@ import app.learning.application.setup_completion as sc
 from app.application.ports import LLMResult
 from app.learning.application.setup_completion import SetupCompletionError, complete_setup
 from app.main import app as main_app
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 
 class _FakePromptRepo:

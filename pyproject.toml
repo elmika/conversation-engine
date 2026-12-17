@@ -137,7 +137,33 @@ line-length = 100
 target-version = "py39"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "C4"]
+# C901, PLR0913 and PLR0915 are size limits (ruff's defaults, set explicitly below). The fix-it
+# hint for each is printed by scripts/lint.py, which `make lint` and CI run. TID251 is the
+# banned-api list below. An existing violation is exempted on its own line,
+# `# noqa: <RULE>  # #<issue>`, never per file, so new code in the same file is still checked.
+select = ["E", "F", "I", "UP", "B", "C4", "C901", "PLR0913", "PLR0915", "TID251"]
 ignore = ["UP045"]  # Optional[X] kept for Python 3.9 compatibility
 [tool.ruff.lint.per-file-ignores]
 "app/api/routes.py" = ["B008"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-statements = 50
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"tests.conftest".msg = "pytest loads conftest under its own name, so this import gives a second copy of its classes (#77). Import shared values and doubles from tests.support instead, and put new ones there."
+"conftest".msg = "pytest loads conftest itself, so this import gives a second copy of its classes (#77). Import shared values and doubles from tests.support instead, and put new ones there."
+
+# File length, checked by scripts/lint.py (ruff has no rule for it). A file over max-lines is
+# allowed only with a ceiling: its length when the limit came in, plus the issue that will split
+# it. It may not grow past the ceiling, and when it shrinks, the ceiling must come down to match.
+[tool.lint-limits]
+max-lines = 500
+
+[tool.lint-limits.ceilings]
+"app/api/routes.py" = { lines = 1715, issue = 67 }
+"app/application/services.py" = { lines = 671, issue = 93 }
+"tests/test_claude_hooks.py" = { lines = 695, issue = 91 }

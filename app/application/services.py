@@ -32,7 +32,7 @@ class ConversationService:
     Routes become thin glue that validates input and formats HTTP/SSE responses.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # #93
         self,
         uow_factory: Callable[[], UnitOfWork],
         llm: LLMPort,
@@ -119,7 +119,7 @@ class ConversationService:
         slug = request_model or prompt_model or self._default_model
         return validate_model_slug(slug)
 
-    def _resolve_effective_prompt(
+    def _resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         uow,
         conversation_id: str,
@@ -636,7 +636,7 @@ class ConversationService:
         """Run the learning flow's after-turn step. See LearningFlowPort.after_turn."""
         self._flow.after_turn(conversation_id)
 
-    def persist_stream_result(
+    def persist_stream_result(  # noqa: PLR0913  # #93
         self,
         uow: UnitOfWork,
         conversation_id: str,
