@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse(Edit|Write|MultiEdit) guard: the deterministic CLAUDE.md rules about file content.
 
-- `sections/` is runtime-only learner state (gitignored, lives on the volume): never hand-write it.
-- Layer rules: the contracts in pyproject.toml, through scripts/check_layers.py, so the hook and
-  `make check-layers` can't drift apart.
-- Streaming scroll rule: never `behavior: "smooth"` in the frontend.
+- The content rules in content_rules.py (sections/, layers, smooth scroll), on the file as this
+  edit leaves it. guard_bash.py applies the same rules at `git commit` (issue #76).
 - A prompt's `model:` change may change the provider named on the consent screen (reminder only).
 """
 
@@ -12,6 +10,8 @@ import json
 import os
 import sys
 from pathlib import Path
+
+import content_rules
 
 
 def out(decision: str | None = None, reason: str = "", context: str = "") -> None:
@@ -60,41 +60,12 @@ else:
 
 parts = rel.parts
 
-if parts and parts[0] == "sections":
-    out(
-        "deny",
-        "`sections/` is runtime-only learner state (gitignored, populated on the volume). "
-        "A file that's the same for every learner belongs in `prompts/`, seeded into the DB.",
-    )
-
-if parts and parts[0] == "app" and path.suffix == ".py":
-    sys.path.insert(0, str(root / "scripts"))
-    try:
-        import check_layers
-
-        bad = check_layers.bad_imports(rel.as_posix(), new_text, check_layers.load_contracts(root))
-        if bad:
-            lines = ", ".join(f"line {n}: {m}" for n, m, _ in bad)
-            broken = list(dict.fromkeys(contract for _, _, contract in bad))
-            reason = f"Layer rule: {rel} ({lines}).\n\n{check_layers.fix_message(broken)}"
-    except Exception as exc:
-        out(
-            context=f"The layer check didn't run on this edit ({type(exc).__name__}: {exc}). "
-            "Run `make check-layers`."
-        )
-    if bad:
-        out("deny", reason)
-
-if parts and parts[0] == "frontend" and path.suffix in (".ts", ".tsx"):
-    import re
-
-    if re.search(r"""behavior\s*:\s*["']smooth["']""", added):
-        out(
-            "deny",
-            'Streaming scroll rule: use `behavior: "auto"`, never "smooth" — smooth animations '
-            "restart on every chunk and fight the reader's scroll. "
-            "See the frontend-conventions skill.",
-        )
+try:
+    reason = content_rules.check(root, rel.as_posix(), new_text, added)
+except content_rules.RulesDidNotRun as exc:
+    out(context=f"The layer check didn't run on this edit ({exc}). Run `make check-layers`.")
+if reason:
+    out("deny", reason)
 
 if len(parts) == 2 and parts[0] == "prompts" and path.suffix == ".md" and "model:" in added:
     out(
