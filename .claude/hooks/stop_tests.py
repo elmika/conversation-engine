@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Stop hook: a turn can't end while the tests are red (B5, issue #88).
+
+- Runs tests only when the working tree (tracked plus untracked, non-ignored files) differs from
+  the last tree tested. The fingerprint is a git tree hash, and the result is cached per tree, so a
+  read-only turn, or one that changed nothing since a green run, costs nothing.
+- Scoped: a change only under frontend/ runs `make test-frontend`. Any other change runs
+  `make test-backend` (docs/ too: the doc-reference check runs there). A target that failed last
+  time is rerun until it passes.
+- Red: block, with the failure tail as the reason. Loop guard: after 3 blocks in a row in one turn,
+  the turn ends with a systemMessage saying it ended red. The counter resets on green, and at the
+  first stop attempt of a new turn (stop_hook_active false).
+- If Docker isn't running, the gate can't run: the turn ends, with a systemMessage saying so.
+
+State and log live in `git rev-parse --absolute-git-dir` (never tracked; a worktree gets its own).
+Tests replace the command with STOP_GATE_CMD (run by sh, target in $STOP_GATE_TARGET).
+"""
+
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+MAX_BLOCKS = 3
+TAIL_LINES = 40
+RUN_TIMEOUT = 280  # seconds; the hook's own timeout in settings.json is 300
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def git(root: str, *args: str, env: dict | None = None) -> str:
+    r = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, env=env)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def tree_of_worktree(root: str, git_dir: Path) -> str:
+    """Tree hash of the working tree as `git add -A` would stage it, without touching the index."""
+    with tempfile.TemporaryDirectory() as tmp:
+        index = Path(tmp) / "index"
+        if (git_dir / "index").exists():
+            shutil.copy(git_dir / "index", index)  # reuses stat info: no full rehash
+        env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+        git(root, "add", "-A", env=env)
+        return git(root, "write-tree", env=env)
+
+
+def targets_for(paths: list[str]) -> set[str]:
+    return {"test-frontend" if p.startswith("frontend/") else "test-backend" for p in paths}
+
+
+def emit(payload: dict) -> None:
+    if payload:
+        print(json.dumps(payload))
+    sys.exit(0)
+
+
+data = json.load(sys.stdin)
+cwd = data.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or "."
+root = git(cwd, "rev-parse", "--show-toplevel")
+if not root:
+    sys.exit(0)  # not a git checkout: nothing to gate
+git_dir = Path(git(root, "rev-parse", "--absolute-git-dir"))
+state_path = git_dir / "claude-stop-gate.json"
+log_path = git_dir / "claude-stop-gate.log"
+
+try:
+    state = json.loads(state_path.read_text())
+except (OSError, ValueError):
+    state = {}
+if not data.get("stop_hook_active"):
+    state["blocks"] = 0  # a new turn gets its full set of tries
+
+tree = tree_of_worktree(root, git_dir)
+base = state.get("tree") or git(root, "rev-parse", "HEAD^{tree}") or EMPTY_TREE
+failing = set(state.get("failing", []))
+
+
+def log(targets: set[str], result: str, decision: str, seconds: float) -> None:
+    stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    line = f"{stamp} tree={tree[:12]} targets={','.join(sorted(targets)) or '-'} "
+    line += f"result={result} decision={decision} seconds={seconds:.1f}\n"
+    with log_path.open("a") as f:
+        f.write(line)
+
+
+def save() -> None:
+    state_path.write_text(json.dumps(state))
+
+
+if tree == state.get("tree"):
+    targets: set[str] = set()  # nothing changed since the last run: reuse its result
+else:
+    changed = git(root, "diff-tree", "-r", "--name-only", base, tree).splitlines()
+    targets = targets_for(changed) | failing
+
+started = time.monotonic()
+output = state.get("output", "")
+if targets:
+    cmd = os.environ.get("STOP_GATE_CMD")
+    if cmd is None:
+        if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
+            log(targets, "skipped", "allow", 0)
+            emit({"systemMessage": "Stop gate didn't run: Docker isn't running."})
+        cmd = 'make "$STOP_GATE_TARGET"'
+    failing, outputs = set(), []
+    for target in sorted(targets):
+        try:
+            r = subprocess.run(
+                ["sh", "-c", cmd],
+                cwd=root,
+                env={**os.environ, "STOP_GATE_TARGET": target},
+                capture_output=True,
+                text=True,
+                timeout=RUN_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            log(targets, "timeout", "allow", time.monotonic() - started)
+            emit(
+                {
+                    "systemMessage": f"Stop gate didn't finish: make {target} took over "
+                    f"{RUN_TIMEOUT}s, so the tests weren't checked."
+                }
+            )
+        if r.returncode != 0:
+            failing.add(target)
+            tail = "\n".join((r.stdout + r.stderr).splitlines()[-TAIL_LINES:])
+            outputs.append(f"$ make {target}\n{tail}")
+    output = "\n\n".join(outputs)
+    state.update(tree=tree, failing=sorted(failing), output=output)
+seconds = time.monotonic() - started
+checked = targets or set(state.get("failing", []))
+
+if not failing:
+    state.update(tree=tree, blocks=0)
+    save()
+    log(checked, "pass", "allow", seconds)
+    sys.exit(0)
+
+names = ", ".join(f"make {t}" for t in sorted(failing))
+if state.get("blocks", 0) >= MAX_BLOCKS:
+    save()
+    log(checked, "fail", "allow-red", seconds)
+    emit({"systemMessage": f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red."})
+
+state["blocks"] = state.get("blocks", 0) + 1
+save()
+log(checked, "fail", "block", seconds)
+emit(
+    {
+        "decision": "block",
+        "reason": f"Stop gate: {names} failed. Fix the failures before ending the turn, or say "
+        f"plainly that they're still failing (attempt {state['blocks']} of {MAX_BLOCKS}).\n\n"
+        f"{output}",
+    }
+)
