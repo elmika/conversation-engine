@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check the architecture contracts (`make check-layers`, and a CI step).
 
-Two checks, one source: the contracts in pyproject.toml under [tool.importlinter].
+Two checks, one source: the contracts in pyproject.toml under [tool.importlinter], which encode
+ADR 0011 (docs/adr/0011-four-layers-each-with-its-own-rings.md).
 
-1. Known folders: every Python file under app/ sits in a declared layer.
+1. Known folders: every Python file under app/ sits in a declared layer and, inside a layer with
+   ring folders, in one of its rings.
 2. The import-linter contracts, direct and indirect imports alike.
 
 A failure prints what to do about it. `bad_imports` checks one file's text without import-linter
@@ -22,40 +24,66 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Labels for the layers contract's entries, highest first.
-LAYER_NAMES = ("API", "L2", "L1b", "L1a")
+# Labels for the `layers` contract's entries, highest first.
+LAYER_NAMES = ("API edge", "Learning", "Identity", "Chat")
 
 # Files that belong to no layer.
-UNLAYERED = {"app/__init__.py", "app/application/__init__.py", "app/settings.py"}
+UNLAYERED = {"app/__init__.py", "app/settings.py"}
 
 LAYER_MODEL = """\
-Layer model (a layer may import itself and the layers below it, never above):
-  API  app/api/, app/main.py                          HTTP and wiring
-  L2   app/learning/                                  the learning platform
-         app/learning/domain/                         its pure rules: imports only app/domain/
-  L1b  app/infra/, app/application/services.py        generic chat engine, with IO
-  L1a  app/domain/, app/application/ports.py,         generic chat engine, pure
-       app/application/use_cases.py"""
+Layer model (ADR 0011). Four layers, lowest last; a layer may import itself and the layers below
+it, never the ones above:
+  API edge  app/api/, app/main.py         HTTP, and the only place adapters are wired
+  Learning  app/learning/                 Learner, Course, Session, Setup, Tutor Engines
+  Identity  app/identity/                 the User behind an owner id, and their Consents
+  Chat      app/domain/, app/application/, app/infra/
+                                          anonymous conversations, prompts, model calls
+  (School: not built.)
+Each layer has the same rings, inner to outer: domain (pure rules, no framework, no IO),
+application (ports, use cases, services that orchestrate), infra (adapters). A ring never imports
+an outer ring. Code that only drives ports, with no framework, database, file or network access of
+its own, is application; code that touches one of those directly is infra.
+Across layers: import a lower layer's domain and application, never its infra. A domain ring
+imports only domain rings."""
+
+_LOWER_INFRA = (
+    "Import the lower layer's application ring instead (a port or a service). If you need its "
+    "concrete adapter, take the port as a parameter and wire the adapter in app/main.py or a route "
+    "dependency in app/api/routes.py."
+)
 
 FIXES = {
     "layers": (
-        "Move the code down to the layer that needs it, or declare a port (a Protocol) in "
-        "app/application/ports.py, implement it in the higher layer and pass it in from app/api/."
+        "Move the code down to the layer that needs it, or declare a port (a Protocol) in the lower "
+        "layer's application ring (Chat's is app/application/ports.py) with a simple default there, "
+        "implement it in the higher layer, and wire it in app/main.py or app/api/routes.py."
     ),
+    "rings": (
+        "Move the code to the ring it belongs in, or invert the import: declare a port (a Protocol) "
+        "in <layer>/application/, implement it in <layer>/infra/ and pass it in from the edge. "
+        "Pure rules go to <layer>/domain/ and take values, never adapters."
+    ),
+    "chat-rings": (
+        "Same rule in Chat, whose rings are app/domain/, app/application/ and app/infra/: declare "
+        "a port in app/application/ports.py, implement it in app/infra/, wire it in app/main.py or "
+        "app/api/routes.py."
+    ),
+    "learning-lower-infra": _LOWER_INFRA,
+    "identity-lower-infra": _LOWER_INFRA,
     "pure-domain": (
-        "Keep the rule in the domain and move the framework or IO call out: to app/infra/, or to "
-        "the code that calls the domain. Pass values in, such as the current time or a file's "
-        "text."
+        "Keep the rule in the domain ring and move the framework or IO call out: to the layer's "
+        "infra ring, or to the code that calls the domain. Pass values in, such as the current "
+        "time or a file's text."
     ),
-    "learning-domain": (
-        "Let the calling code in app/learning/ load what the rule needs and pass it in as plain "
-        "values. If the domain needs a rule from a sibling module, move that rule into "
-        "app/learning/domain/."
+    "domain-imports-domain": (
+        "Let the calling code in the application ring load what the rule needs and pass it in as "
+        "plain values. If the rule needs another rule, import it from a domain ring (its own "
+        "layer's or a lower one's), or move that rule into one."
     ),
     "known-folders": (
-        "Move the file into the layer it belongs to. A new folder or a new file directly in "
-        "app/application/ is a change to the layer model: ask first, then add it to the "
-        "`layers` contract in pyproject.toml."
+        "Move the file into the layer it belongs to and, in app/identity/ or app/learning/, into a "
+        "ring: domain/, application/ or infra/. A new layer or a new ring is a change to the layer "
+        "model (ADR 0011): ask first, then add it to the contracts in pyproject.toml."
     ),
     "missing-init": (
         "Add an __init__.py with a one-line docstring. Without it, import-linter skips the folder "
@@ -75,23 +103,64 @@ def _matches(module: str, pattern: str) -> bool:
     return re.fullmatch(rf"{regex}(\..+)?", module) is not None
 
 
+def _index_in(module: str, contract: dict, container: str | None) -> int | None:
+    """Index of `module`'s entry in a layers contract (0 is the highest), or None.
+
+    `container` prefixes each entry, as import-linter does for `containers`. "(name)" marks an
+    optional layer: it may not exist yet, but it still has its place in the order.
+    """
+    for index, entry in enumerate(contract["layers"]):
+        for tail in entry.split(":"):
+            tail = tail.strip().removeprefix("(").removesuffix(")")
+            if _matches(module, f"{container}.{tail}" if container else tail):
+                return index
+    return None
+
+
+def _positions(module: str, contract: dict) -> list[tuple[str | None, int]]:
+    """(container, index) for each place `module` sits in a layers contract."""
+    found = []
+    for container in contract.get("containers") or [None]:
+        index = _index_in(module, contract, container)
+        if index is not None:
+            found.append((container, index))
+    return found
+
+
 def layer_of(module: str, contracts: list[dict]) -> int | None:
     """Index into LAYER_NAMES (0 is the highest layer), or None if the module has no layer."""
-    layers = next(c for c in contracts if c["id"] == "layers")["layers"]
-    for index, entry in enumerate(layers):
-        if any(_matches(module, m.strip()) for m in entry.split(":")):
-            return index
-    return None
+    layers = next(c for c in contracts if c["id"] == "layers")
+    return _index_in(module, layers, None)
 
 
 def _module_name(rel: str) -> str:
     return rel.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
 
 
+def _outside_a_ring(module: str, contracts: list[dict]) -> bool:
+    """True if `module` sits inside a container of a ring contract but in none of its rings."""
+    for contract in contracts:
+        if contract["type"] != "layers":
+            continue
+        for container in contract.get("containers") or []:
+            inside = module != container and _matches(module, container)
+            if inside and _index_in(module, contract, container) is None:
+                return True
+    return False
+
+
 def unknown_files(root: Path, contracts: list[dict]) -> list[str]:
-    """Python files under app/ that sit in no declared layer."""
+    """Python files under app/ that sit in no declared layer, or in a layer but outside its rings."""
     files = (p.relative_to(root).as_posix() for p in sorted((root / "app").rglob("*.py")))
-    return [f for f in files if f not in UNLAYERED and layer_of(_module_name(f), contracts) is None]
+    return [
+        f
+        for f in files
+        if f not in UNLAYERED
+        and (
+            layer_of(_module_name(f), contracts) is None
+            or _outside_a_ring(_module_name(f), contracts)
+        )
+    ]
 
 
 def folders_without_init(root: Path) -> list[str]:
@@ -123,15 +192,15 @@ def bad_imports(rel: str, source: str, contracts: list[dict]) -> list[tuple[int,
     except SyntaxError:
         return []
     importer = _module_name(rel)
-    own_layer = layer_of(importer, contracts)
     bad: list[tuple[int, str, str]] = []
     for line, candidates in imports:
         for contract in contracts:
             if contract["type"] == "layers":
-                layers = [layer_of(m, contracts) for m in candidates]
-                hit = next((i for i, n in enumerate(layers) if n is not None), None)
-                if own_layer is not None and hit is not None and layers[hit] < own_layer:
-                    bad.append((line, candidates[hit], contract["id"]))
+                for container, own in _positions(importer, contract):
+                    layers = [_index_in(m, contract, container) for m in candidates]
+                    hit = next((i for i, n in enumerate(layers) if n is not None), None)
+                    if hit is not None and layers[hit] < own:
+                        bad.append((line, candidates[hit], contract["id"]))
                 continue
             sources = [s for s in contract["source_modules"] if _matches(importer, s)]
             if not sources or any(_matches(m, s) for m in candidates for s in sources):
@@ -160,7 +229,7 @@ def main(root: Path = ROOT) -> int:
     unknown = unknown_files(root, contracts)
     if unknown:
         failed.append("known-folders")
-        print("Files in no declared layer:", *(f"  {f}" for f in unknown), sep="\n")
+        print("Files in no declared layer or ring:", *(f"  {f}" for f in unknown), sep="\n")
 
     skipped = folders_without_init(root)
     if skipped:
