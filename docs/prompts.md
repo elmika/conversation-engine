@@ -20,7 +20,6 @@ Key files:
 - `app/infra/persistence/models.py` — `Prompt` ORM model
 - `prompt_registry.py` (formerly in `app/domain/`) — **removed**; DB is now the registry
 - `app/settings.py` → `prompts_dir` — path to seed directory (default: `./prompts`)
-- `app/learning/setup_flow.py` — PLANTED stale path for the B5 5b gate (#86); never merge
 
 ---
 
