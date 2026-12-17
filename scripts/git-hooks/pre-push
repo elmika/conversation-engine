@@ -3,12 +3,15 @@
 #
 # 1. Refuse direct pushes to main. GitHub branch protection rejects them anyway (main only
 #    changes through a PR whose CI passed); this just fails earlier, with the way forward.
-# 2. Run the same ruff checks as CI's Backend job, so a lint/format failure is caught before
-#    the push rather than minutes later on the PR. Uses uvx with the ruff version pinned in
-#    uv.lock, so it works without Docker. Skipped with a warning if uvx isn't installed.
-# 3. Run the doc-reference check (scripts/check_doc_refs.py) and the file-length check
-#    (scripts/lint.py --length-only), as CI's job does.
+# 2. Run the same checks as CI's Backend job, so a failure is caught before the push rather than
+#    minutes later on the PR: the doc-reference check (scripts/check_doc_refs.py), the file-length
+#    check (scripts/lint.py --length-only) and ruff. Ruff uses uvx with the version pinned in
+#    uv.lock, so it works without Docker; it is skipped with a warning if uvx isn't installed.
+#    Every check runs and every failure is reported; the hook exits at the end.
+# 3. The checks read the checked-out files, not the commits being pushed: warn when HEAD isn't
+#    the commit being pushed.
 
+head=$(git rev-parse HEAD 2>/dev/null)
 while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$remote_ref" = "refs/heads/main" ]; then
     echo "pre-push: direct pushes to main are blocked (branch protection)." >&2
@@ -16,33 +19,38 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     echo "  (opens the PR, waits for CI to pass, merges with a merge commit)" >&2
     exit 1
   fi
+  case "$local_sha" in
+    *[!0]*)
+      if [ "$local_sha" != "$head" ]; then
+        echo "pre-push: warning: pushing $local_ref ($local_sha), but HEAD is $head. The checks below read the checked-out files, not the pushed commit." >&2
+      fi
+      ;;
+  esac
 done
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
+failed=""
 
-# 3. Doc-reference check, as CI runs it. Plain Python, no Docker. Runs before ruff, so a
-#    docs-only push is still checked when uvx is missing.
+# Doc-reference and file-length checks, as CI runs them. Plain Python, no Docker. They run
+# before ruff, so a docs-only push is still checked when uvx is missing.
 if command -v python3 >/dev/null 2>&1; then
-  if ! python3 scripts/check_doc_refs.py; then
-    echo "pre-push: doc-reference check failed (same check as CI)." >&2
-    exit 1
-  fi
-  if ! python3 scripts/lint.py --length-only; then
-    echo "pre-push: file-length check failed (same check as CI)." >&2
-    exit 1
-  fi
+  python3 scripts/check_doc_refs.py || failed="$failed doc-reference"
+  python3 scripts/lint.py --length-only || failed="$failed file-length"
 else
   echo "pre-push: python3 not found, skipping the doc-reference and file-length checks (CI will still check)." >&2
 fi
 
-if ! command -v uvx >/dev/null 2>&1; then
+if command -v uvx >/dev/null 2>&1; then
+  RUFF_VERSION=$(grep -A1 '^name = "ruff"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+  RUFF="uvx --quiet ruff@${RUFF_VERSION:-latest}"
+  $RUFF check . || failed="$failed ruff-check"
+  $RUFF format --check . || failed="$failed ruff-format"
+else
   echo "pre-push: uvx not found, skipping ruff (CI will still check). Install uv to enable." >&2
-  exit 0
 fi
-RUFF_VERSION=$(grep -A1 '^name = "ruff"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-RUFF="uvx --quiet ruff@${RUFF_VERSION:-latest}"
-if ! $RUFF check . || ! $RUFF format --check .; then
-  echo "pre-push: ruff failed (same checks as CI). Fix with: make format && make lint" >&2
+
+if [ -n "$failed" ]; then
+  echo "pre-push: failed:$failed (same checks as CI). Each one's output is above; for ruff, fix with: make format && make lint" >&2
   exit 1
 fi
 exit 0
