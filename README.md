@@ -140,7 +140,7 @@ These examples assume the app is running on `http://127.0.0.1:8000` (locally or 
 - **Entry point**: `app/main.py` creates the FastAPI app, sets up logging and the SQLite engine in a lifespan hook, creates a single `Settings` instance and OpenAI adapter, and stores them on `app.state` so the rest of the app can reuse them.
 - **API layer**: `app/api/routes.py` defines HTTP endpoints and uses `app/api/schemas.py` for request/response models. `app/api/middleware.py` adds a `request_id` to each request and logs endpoint, status code, and latency.
 - **Application layer**: `app/application/use_cases.py` contains the “chat” and “stream_chat” use cases; `app/application/ports.py` defines the `LLMPort` and `ConversationRepo` interfaces so routes and use cases depend on abstractions, not concrete infra.
-- **Domain layer**: `app/domain/prompt_registry.py` holds prompt specs keyed by `prompt_slug` (e.g. default vs. conflict-coach prompts).
+- **Prompts**: prompt specs keyed by `prompt_slug` are seeded from `prompts/*.md` into the database on startup (`app/infra/prompt_seeder.py`; see `docs/prompts.md`).
 - **Infra layer**: `app/infra/llm_openai.py` wraps the OpenAI Responses API; `app/infra/persistence/db.py`, `models.py`, and `repo_sqlalchemy.py` implement SQLite persistence for conversations, messages, and runs; `app/infra/logging.py` sets up structured logging.
 
 **Request flow (non-streaming)**:

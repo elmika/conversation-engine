@@ -18,7 +18,7 @@ Key files:
 - `app/infra/prompt_seeder.py` — parses `*.md` files, upserts into DB on startup
 - `app/infra/persistence/repo_prompt.py` — CRUD for the prompts table
 - `app/infra/persistence/models.py` — `Prompt` ORM model
-- `app/domain/prompt_registry.py` — **removed**; DB is now the registry
+- `prompt_registry.py` (formerly in `app/domain/`) — **removed**; DB is now the registry
 - `app/settings.py` → `prompts_dir` — path to seed directory (default: `./prompts`)
 
 ---

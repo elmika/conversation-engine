@@ -134,7 +134,7 @@ export function ChatShell({ userId, conversationId }: ChatShellProps) {
 
   // The setup flow asks exactly this many framing questions (name, industry,
   // motivation, session length) before proposing a course outline — mirrors
-  // FRAMING_TURNS in app/learning/setup_flow.py. "Let's start" only makes sense
+  // FRAMING_TURNS in app/learning/domain/setup_flow.py. "Let's start" only makes sense
   // once the outline exists; before that it would run extraction against a
   // partial transcript (the backend also rejects this with 400, but gating here
   // avoids a dead/misleading click — docs/roadmap.md item 6).

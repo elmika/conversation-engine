@@ -49,10 +49,10 @@ class Conversation(Base):
         Boolean, nullable=False, default=False, server_default="0"
     )
     # How many raw learner turns the setup flow's framing phase requires before
-    # advancing to the outline phase. Starts at FRAMING_TURNS (app/learning/
-    # setup_flow.py) and is bumped by 1 whenever a learner's reply doesn't
+    # advancing to the outline phase. Starts at FRAMING_TURNS
+    # (app/learning/domain/setup_flow.py) and is bumped by 1 whenever a learner's reply doesn't
     # actually answer the pending framing question (a clarifying question,
-    # off-topic aside) — see app/learning/framing_answer_check.py. Nullable:
+    # off-topic aside) — see app/learning/domain/framing_answer_check.py. Nullable:
     # NULL means "use the default", same convention as session_length_minutes.
     framing_turns_required: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
