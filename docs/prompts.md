@@ -168,9 +168,9 @@ Section files in `sections/` are also gitignored.
 
 The current model conflates two concerns: the prompt template (stable frame) and slot content (dynamic per learner / per course). The target architecture separates them via a port/adapter pattern:
 
-- **Layer 1a** — `prompts` table, unchanged. Holds only system prompt templates.
-- **Layer 1b** — `SlotResolver` port, scans `{{tags}}` and resolves each. Default adapter reads from `sections/` files.
-- **Layer 2** — `courses`, `users`, `progress` tables (new). Override `SlotResolver` adapter reads from these; slugs for active course/user come from env vars (`COURSE_SLUG`, `USER_SLUG`). Progress is keyed by (user, course).
+- **Chat** — `prompts` table, unchanged. Holds only system prompt templates.
+- **Chat** — `SlotResolver` port, scans `{{tags}}` and resolves each. Default adapter reads from `sections/` files.
+- **Learning** — `courses`, `users`, `progress` tables (new). Override `SlotResolver` adapter reads from these; slugs for active course/user come from env vars (`COURSE_SLUG`, `USER_SLUG`). Progress is keyed by (user, course).
 
 
 **Phase status:**

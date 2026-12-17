@@ -176,7 +176,7 @@ already use for chat text) instead of dropping it into a raw `<span>`, so `**bol
 correctly. (2) Module completion status wasn't available in the data at all — the in-chat module
 list gets its ✓/→ markers from the LLM reading the Progress section live, but the summary card's
 `modules` field was just a flat list of titles with no status. `build_session_summary()`
-(`app/learning/session_summary.py`) now also scans the Progress section for the highest `Module
+(`app/learning/application/session_summary.py`) now also scans the Progress section for the highest `Module
 N` it names (the same section the LLM is instructed to treat as sole source of truth) and tags
 each module `done` / `current` / `upcoming` accordingly; `status` is `null` when the Progress
 section names no module (e.g. before the first session). `SessionSummarySchema`/`SessionSummary`
@@ -234,7 +234,7 @@ error.
 
 **Fix shipped**, at both layers: (1) Frontend (`ChatShell.tsx`) now also requires
 `localMessages` to contain at least `SETUP_FRAMING_TURNS` (4) user messages before rendering the
-button — mirrors `FRAMING_TURNS`/`setup_phase_for_turn()` in `app/learning/setup_flow.py`. (2)
+button — mirrors `FRAMING_TURNS`/`setup_phase_for_turn()` in `app/learning/domain/setup_flow.py`. (2)
 Backend (`complete_setup_route` in `app/api/routes.py`) independently recomputes the same
 `setup_phase_for_turn()` from the conversation's actual message count and returns 400 if the
 framing phase isn't finished — this is the real safety net, since it can't be bypassed by a
@@ -383,8 +383,8 @@ learner starts anonymously exactly as today and can *claim* that profile later.
   already claimed: rejected.
 
 **Constraints and open questions:**
-- Keep `user_id` an opaque, PII-free string at L1a (an existing design decision). Email and login
-  live in a separate accounts table at L2 or above that maps account → `user_id`(s).
+- Keep `user_id` an opaque, PII-free string in Chat (an existing design decision). Email and login
+  live in a separate accounts table in Identity that maps account → `user_id`(s) (ADR 0011).
 - An email address is new personal data. Update the consent screen and `docs/features.md`, and
   revisit the deferred GDPR items (deletion, export), since an account makes them askable.
 - Auth method: email magic link vs. OAuth (Google) vs. passkeys. Prefer a library in the Next.js
@@ -515,7 +515,7 @@ comes later, with or after #17.
   ✅ Shipped 2026-09-23.** All three items below landed, not just the frontend-gate minimum:
   the consent screen (`frontend/components/ConsentScreen.tsx`, wired into
   `frontend/app/page.tsx`) using the disclosure copy verbatim; a `consent_records` table
-  (`app/infra/persistence/models.py::ConsentRecord`, `app/infra/persistence/repo_consent.py`)
+  (`app/identity/infra/models.py::ConsentRecord`, `app/identity/infra/repo_consent.py`)
   recording consent timestamped and keyed to `user_id` via `GET`/`POST /u/{user_id}/consent`;
   and server-side enforcement (`require_consent` dependency in `app/api/routes.py`, wired into
   all three conversation-creation routes) rejecting any `user_id` with no recorded consent
@@ -646,7 +646,7 @@ comes later, with or after #17.
   **✅ Shipped 2026-09-17**: short ask→answer→
   acknowledge-and-extend exchanges (avg 297→47 words/turn on gpt-4.1), plus a dynamic
   objective-guard min-turns and a softened, continuable closure
-  (`app/learning/closure_continuation.py`). Live-dogfooded 2026-09-17, quality confirmed good
+  (`app/learning/domain/closure_continuation.py`). Live-dogfooded 2026-09-17, quality confirmed good
   without any model-tier change. See `docs/tutor-behavior-checklist.md` for the behavior spec
   this should be checked against on future prompt/model changes.
 - `course-session-init` (the lesson's opening message) was overwhelming — the full per-module
@@ -670,7 +670,7 @@ comes later, with or after #17.
   the outline, having silently skipped session length. This is also what the
   "`course-session-init` doesn't pick up the desired session length" report from earlier the
   same day actually was — the question was never asked, not mis-parsed. Reproduced exactly
-  from Mika's shared transcript. Fix: `app/learning/framing_answer_check.py` (new, cheap-model
+  from Mika's shared transcript. Fix: `app/learning/domain/framing_answer_check.py` (new, cheap-model
   YES/NO check, same shape as the session-length/closure-continuation extractors) runs after
   each framing turn; on NO, bumps a new per-conversation `framing_turns_required` counter
   (`conversations.framing_turns_required`, migration in `app/infra/migrations.py`) so the flow
@@ -688,7 +688,7 @@ comes later, with or after #17.
 - `course-session-closure` (the lesson's Closure moment) — **✅ Shipped 2026-09-17** alongside the
   `course-session-core` rewrite above: closure is now a suggestion rather than a cutoff (learner
   saying "let's keep going" resumes core instead of getting stuck in a repeating wrap-up), see
-  `app/learning/closure_continuation.py`.
+  `app/learning/domain/closure_continuation.py`.
 - **`GET /prompts` (list) stays unauthenticated** — accepted residual gap from Piece C's admin
   auth (2026-09-16). Originally blocked on `frontend/components/chat/PromptSelector.tsx` (the
   learner-facing persona dropdown) depending on it — **that dropdown is gone as of 2026-09-17**

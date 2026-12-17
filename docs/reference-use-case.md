@@ -1,7 +1,9 @@
 # Reference use case: keep going past Closure
 
-Copy this shape when you add a learning rule or use case. The rule lives in the domain, the steps
-around it live in the orchestrator, and storage sits behind a repository.
+Copy this shape when you add a learning rule or use case. It runs through Chat and Learning, two of
+the four layers ([ADR 0011](adr/0011-four-layers-each-with-its-own-rings.md)). The rule lives in
+Learning's `domain` ring, the steps around it in its `application` ring (the orchestrator), and
+storage sits behind a repository.
 
 Terms are in [GLOSSARY.md](GLOSSARY.md). Closure is an invitation to wrap up, not a cutoff: when the
 learner answers it by asking to keep going, the Session gets more time and its next turn is Core.
@@ -22,11 +24,11 @@ the full contract. In short:
 
 | Step | File | What it does | What it leaves out |
 |---|---|---|---|
-| 1. Entry | `app/api/routes.py` | `append_conversation_turn_stream` stores the reply, then calls `service.after_turn` in a thread | Any check on whether this is a Session |
-| 2. Service | `app/application/services.py` | Passes the call to the port | Any learning term |
-| 3. Orchestration | `app/learning/flow_orchestrator.py` | `_keep_going_past_closure`: load the Session, ask the model what the learner meant, tell the Session, save | What keeping going means |
-| 4. Rule | `app/learning/domain/session.py` | `Session.phase_at` and `Session.keep_going` | The clock, storage, the LLM |
-| 5. Storage | `app/learning/session_repository.py` | `get` and `save`, over the existing `UnitOfWork` | Any rule |
+| 1. Entry (API edge) | `app/api/routes.py` | `append_conversation_turn_stream` stores the reply, then calls `service.after_turn` in a thread | Any check on whether this is a Session |
+| 2. Service (Chat, application) | `app/application/services.py` | Passes the call to the port | Any learning term |
+| 3. Orchestration (Learning, application) | `app/learning/application/flow_orchestrator.py` | `_keep_going_past_closure`: load the Session, ask the model what the learner meant, tell the Session, save | What keeping going means |
+| 4. Rule (Learning, domain) | `app/learning/domain/session.py` | `Session.phase_at` and `Session.keep_going` | The clock, storage, the LLM |
+| 5. Storage (Learning, application) | `app/learning/application/session_repository.py` | `get` and `save`, over Chat's `UnitOfWork` port | Any rule |
 
 Step 3, without the text filter and the model call:
 
