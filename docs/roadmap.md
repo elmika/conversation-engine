@@ -422,8 +422,9 @@ Actions minutes on standard hosted runners are free and unlimited. No new servic
 2. **Frontend job:** `pnpm install` (cached), typecheck/lint, and Vitest.
 3. Run both on every push and PR to `main`. Add a status badge, and make the checks required for
    merging into `main` (branch protection).
-4. **Later:** add Playwright Tier 1 (the E2E track below) as a third job once it exists. Tier 2 (real
-   model, real key) runs as a manual/nightly workflow with the key in Actions secrets.
+4. Playwright Tier 1 (the E2E track below) is the third job, `E2E (Playwright)`, since 2026-12-18.
+   **Later:** Tier 2 (real model, real key) as a manual/nightly workflow with the key in Actions
+   secrets.
 5. **Not in scope: CD.** Deploys stay a manual `fly deploy`: prod is offline by choice, and the
    deploy is a deliberate decision. Revisit a deploy-on-tag workflow when prod comes back.
 
@@ -729,11 +730,20 @@ strategy implies it should:
   on *shape*, not content quality (per §4). `docs/tutor-behavior-checklist.md` is a manual spec to
   check future prompt/model changes against, not an automated regression gate — a fixed regression
   could still silently reappear with nothing catching it automatically.
-- **No automated UI layer.** `docs/qa-test-suite.md` is the only check that renders the UI, and it
-  runs by hand or through Chrome MCP: slow, token-heavy, non-deterministic. See the Playwright
-  track below.
+- **The automated UI layer stops at course setup.** `make e2e` covers it since 2026-12-18. For the
+  learning session, `docs/qa-test-suite.md` is the only check that renders the UI, and it runs by
+  hand or through Chrome MCP: slow, token-heavy, non-deterministic. See the Playwright track below.
 
-### Playwright browser E2E, in two tiers (proposed 2026-10-29, priority: medium) — 🔴 Open
+### Playwright browser E2E, in two tiers (proposed 2026-10-29, priority: medium) — 🟡 Tier 1 covers course setup (2026-12-18); the rest is open
+
+**Done (#101):** steps 1, 2 and 4 below for Tier 1, and the course-setup half of step 3. `make e2e`
+runs `frontend/e2e/course-setup.spec.ts` at desktop and phone size against the production frontend
+and the real API, with a fake LLM (`app/infra/llm_fake.py`) that answers from `e2e/replies/`. The
+app refuses to start with it on Fly. The phone size is a Pixel 7, not the iPhone proposed below:
+Playwright's iPhone profiles use WebKit, a second browser engine to keep stable.
+
+**Still open:** the first learning session (QA Test 2), recording real responses to replay, and all
+of Tier 2. What the spec leaves to a manual run is listed in `docs/qa-test-suite.md`.
 
 Turn `docs/qa-test-suite.md` into scripted Playwright specs. The browser isn't the bottleneck,
 the LLM is: porting the QA suite as-is, real model included, would stay slow and flaky. So split

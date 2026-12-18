@@ -1,4 +1,4 @@
-.PHONY: hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
+.PHONY: e2e hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
 
 IMAGE := conversation-engine
 
@@ -32,6 +32,9 @@ mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it aga
 
 test-frontend: ## Run frontend tests
 	docker compose run --rm frontend pnpm test
+
+e2e: ## Run the browser tests (Playwright) on a throwaway stack with a fake LLM; report in e2e-output/
+	./scripts/e2e.sh
 
 test-watch: ## Run frontend tests in watch mode
 	docker compose run --rm frontend pnpm test:watch

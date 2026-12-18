@@ -13,6 +13,7 @@ from app.api.middleware import RequestIdAndTimingMiddleware
 from app.api.routes import admin_user_router, router, user_router
 from app.identity.infra.models import Base as IdentityBase
 from app.infra.llm_anthropic import AnthropicLLMAdapter
+from app.infra.llm_fake import FakeLLMAdapter
 from app.infra.llm_openai import OpenAILLMAdapter
 from app.infra.llm_router import RoutingLLMAdapter
 from app.infra.logging import setup_logging
@@ -47,6 +48,17 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     return JSONResponse(status_code=500, content=body)
 
 
+def _build_llm(settings: Settings) -> RoutingLLMAdapter:
+    """Build the LLM router. The fake LLM sits behind it too, so model routing still runs."""
+    if settings.llm_adapter == "fake":
+        logger.warning("Using the fake LLM: replies come from %s", settings.llm_fake_replies_dir)
+        fake = FakeLLMAdapter(settings)
+        return RoutingLLMAdapter(fake, fake, settings.default_model)
+    return RoutingLLMAdapter(
+        OpenAILLMAdapter(settings), AnthropicLLMAdapter(settings), settings.default_model
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan: setup logging, database, and inject infra into app.state."""
@@ -64,9 +76,7 @@ async def lifespan(app: FastAPI):
 
     # Inject infra so routes depend on app.state instead of constructing adapters.
     app.state.settings = settings
-    app.state.llm = RoutingLLMAdapter(
-        OpenAILLMAdapter(settings), AnthropicLLMAdapter(settings), settings.default_model
-    )
+    app.state.llm = _build_llm(settings)
 
     yield
     # teardown if any

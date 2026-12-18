@@ -59,8 +59,9 @@ make format
 ```
 
 **CI:** `.github/workflows/ci.yml` (GitHub Actions) runs on every push. Backend: `ruff check`,
-`ruff format --check`, pytest. Frontend: `tsc --noEmit`, Vitest, `next build`. It runs Python/Node
-directly on the runner, not Docker, so keep its Python/Node/uv versions in sync with the Dockerfiles.
+`ruff format --check`, pytest. Frontend: `tsc --noEmit`, Vitest, `next build`. Those two run Python/Node
+directly on the runner, not Docker, so keep their Python/Node/uv versions in sync with the Dockerfiles.
+E2E: `make e2e` (Playwright, fake LLM), which does use Docker.
 The pre-push hook (below) runs these same ruff checks, so a lint/format failure stops the push
 rather than turning the PR red. Fix with `make format && make lint`.
 Branch protection requires checks by their exact job `name:` ("Backend (ruff + pytest)",

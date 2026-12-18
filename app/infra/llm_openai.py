@@ -52,7 +52,7 @@ def _map_openai_error(exc: Exception) -> HTTPException:
             detail="Upstream OpenAI API error.",
         )
     # Fallback: unknown error type, treat as generic upstream failure.
-    return HTTPException(status_code=status.HTTP_BAD_GATEWAY, detail="Upstream error.")
+    return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Upstream error.")
 
 
 def _build_input_items(messages: list[dict[str, str]]) -> list[dict[str, Any]]:

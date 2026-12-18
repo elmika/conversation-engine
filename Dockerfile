@@ -38,6 +38,8 @@ COPY tests/ tests/
 COPY prompts/ prompts/
 # tests/test_script_guards.py imports from scripts/ (builder/runner only, not prod).
 COPY scripts/ scripts/
+# The fake LLM's replies, read by its tests. Never copy them into prod: without them it won't start.
+COPY e2e/ e2e/
 
 # ---- Prod (optional): runtime deps only, smaller image ----
 FROM base AS prod
