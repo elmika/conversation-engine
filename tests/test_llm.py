@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 from openai import APIConnectionError, APITimeoutError, BadRequestError, RateLimitError
 
-from app.infra.llm_openai import OpenAILLMAdapter
+from app.infra.llm_openai import OpenAILLMAdapter, _map_openai_error
 from app.settings import Settings
 
 
@@ -122,3 +122,8 @@ def test_adapter_maps_openai_errors_to_http_exception(exc: Exception, expected_s
     with pytest.raises(HTTPException) as ctx:
         adapter.complete("instructions", [{"role": "user", "content": "hi"}])
     assert ctx.value.status_code == expected_status
+
+
+def test_unknown_error_maps_to_502() -> None:
+    """An error outside the OpenAI SDK's own types still becomes a 502, not a crash."""
+    assert _map_openai_error(Exception("unexpected")).status_code == 502
