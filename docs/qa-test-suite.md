@@ -10,9 +10,11 @@ This complements, but doesn't replace, the other verification layers:
 - `make test-backend` / `make test-frontend` — unit/integration tests, no network, no UI.
 - `scripts/smoke_lesson_lifecycle.py` (`make smoke`) — scripted, API-level, asserts on
   `prompt_slug` and DB state directly. Fast, cheap-ish, no browser.
-- **This document** — the only layer that actually renders the UI and reads it the way a
-  learner would. Required by CLAUDE.md's End-to-End Verification Gate before any change to
-  a user-facing flow is considered done.
+- `make e2e` (`frontend/e2e/`) — Playwright on every push, at desktop and phone size, with a fake
+  LLM. Covers the structure of Test 1 below; see "What `make e2e` covers" under that test.
+- **This document** — the only layer that reads the UI the way a learner would, with real Tutor
+  replies. Required by CLAUDE.md's End-to-End Verification Gate before any change to a
+  user-facing flow is considered done.
 
 ---
 
@@ -47,17 +49,36 @@ button presence/state, missing icon, etc.).
 
 | # | Action | Expected result |
 |---|---|---|
-| 1.1 | Navigate to `http://localhost:3000` | Auto-redirects to `/u/{uuid}/chat/{conversationId}`. No blank screen, no manual click needed to start. A new "Setup — Profile & Goal" conversation is already **Active** in the History sidebar. |
+| 1.1 | Navigate to `http://localhost:3000` | The **consent screen** comes first, with **Continue** disabled until the box is ticked. Tick it and click **Continue**: you land on `/u/{uuid}/chat/{conversationId}`. No blank screen, no further click needed to start. A new "Setup — Profile & Goal" conversation is already **Active** in the History sidebar. |
 | 1.2 | Observe the first assistant message (no user input yet) | The **AI has already sent the first message** — the input is never blank waiting on the learner. Message is a short warm welcome + one-line explanation of what's about to happen, ending with a single question asking for the learner's **name**. 📸 |
 | 1.3 | Reply with a free-text message that includes your name, role, and a stated learning goal (e.g. *"I'm Alex, a backend engineer, I want to learn pandas for data analysis"*) → Enter | Message sends (appears as a right-aligned bubble); a typing indicator appears; assistant reply addresses you **by name** and asks exactly **one** follow-up question, about your **industry**. No re-asking for your name. |
 | 1.4 | Reply describing your industry | Assistant reply acknowledges it and asks **one** question about **why** you want this skill now / your motivation. |
 | 1.5 | Reply describing your motivation | Assistant reply asks **one** question about your usual **session length** (e.g. "15 min / 30 min / an hour"). |
-| 1.6 | Reply with a session length (e.g. "20-30 minutes") | While waiting: the dedicated **"Compiling your personalised course…"** indicator appears (spinner + "This can take a minute or two." + a live elapsed-seconds counter, e.g. "37s elapsed") — **not** the generic three-dot indicator. The counter must visibly increment across two checks a few seconds apart. Once content arrives: assistant proposes a **structured course outline**: a numbered list of modules (each with a bold title + one-sentence description), visibly tailored to the stated goal/industry (not generic). Ends with an instruction to click **"Let's start"** to begin. **This is the one step allowed to be slow** — up to ~2 minutes is fine, beyond ~5 minutes is a bug to flag regardless of cause. 📸 |
+| 1.6 | Reply with a session length (e.g. "20-30 minutes") | While waiting: the dedicated **"Compiling your personalised course…"** indicator appears (spinner + "This can take a minute or two." + a live elapsed-seconds counter, e.g. "37s elapsed") — **not** the generic three-dot indicator. The counter must visibly increment across two checks a few seconds apart. Once content arrives: assistant proposes a **structured course outline**: a numbered list of modules (each with a bold title + one-sentence description), visibly tailored to the stated goal/industry (not generic). Ends by asking whether the outline looks right or needs changes. The Tutor must **not** mention **"Let's start"**: the button is the UI's to offer (step 1.7). **This is the one step allowed to be slow** — up to ~2 minutes is fine, beyond ~5 minutes is a bug to flag regardless of cause. 📸 |
 | 1.7 | 📸 Inspect the area above the message input | A highlighted bar reads **"Happy with this course outline?"** … "reply below to change it", with a prominent **"Let's start"** button (sparkle icon). It is visible without scrolling, including at mobile width. The header has **no** "Let's start" button. |
 | 1.8 | Click **"Let's start"** | No error toast/banner. Within a few seconds, you are navigated into a **new** conversation, named after the proposed course, marked **Active** in History. The old "Setup — Profile & Goal" conversation remains in History but is **no longer Active**. |
 | 1.9 | 📸 Inspect History sidebar | Exactly **2** conversations exist for this learner: the Setup conversation (inactive) and the new course conversation (active). No duplicates, no orphaned/empty conversations. |
 
 **Pass criteria:** every step above matches; browser console has no errors (`read_console_messages`, `onlyErrors: true`); no HTTP 4xx/5xx in the network/API logs for this learner's requests except expected validation cases (none in this script); **latency requirement** — steps 1.2–1.5 (the framing Q&A) must each respond within **~3 seconds**, and **~5 seconds is already a fail**; step 1.6 (the course-outline compile) follows the separate 2 min / 5 min bands below instead.
+
+### What `make e2e` covers
+
+`frontend/e2e/course-setup.spec.ts` runs this test in Chromium, at desktop and Pixel 7 size. The
+Tutor's replies are fixed files in `e2e/replies/`, so it checks the flow, never what a model writes.
+
+| Step | Checked by `make e2e` | Still manual or live |
+|---|---|---|
+| 1.1 | Consent first, Continue disabled until ticked, landing URL | |
+| 1.2 | The Tutor sends the first message | Its tone and wording |
+| 1.3–1.5 | One new reply per answer, four answers in all; no "Let's start" yet | Addressing you by name, one question at a time, not re-asking, response time |
+| 1.6 | The compile indicator shows and its counter goes up; the outline is a numbered list | Tailoring to the learner, how it ends, real waiting time |
+| 1.7 | Exactly one "Let's start", fully in view without scrolling, at both sizes | The bar's wording and look |
+| 1.8 | A different conversation opens and its first message arrives | |
+| 1.9 | Exactly two conversations, only the new one Active | |
+| Pass criteria | No console errors, page errors or HTTP 4xx/5xx, except the 404 for the Setup conversation's summary, which never exists | Latency |
+
+Also outside it: a real phone (the phone size is emulated, and in Chromium, not Safari), a learner
+who asks a clarifying question instead of answering, changing the outline, and all of Test 2.
 
 ---
 
@@ -159,3 +180,4 @@ handles just the outline turn, paired with the loading indicator above. A failin
 | 2026-08-03 | Initial version, derived from the first live run of both tests. |
 | 2026-08-04 | Setup phase split (roadmap item 1) and course-outline loading indicator (roadmap item 3) shipped and live-verified; latency requirement is now enforced rather than aspirational. Added AI-agent click-reliability and tool-latency notes. |
 | 2026-09-29 | Within-module progress checklist shipped (`product/use-cases/courses/session-start.md` + `session-end.md` in the vault) — step 2.6 now also checks the current module's sub-point checklist renders on the session-complete card. |
+| 2026-12-18 | `make e2e` covers the structure of Test 1 on every push. Step 1.1 now starts at the consent screen, and step 1.6 no longer expects the Tutor to point at "Let's start" (its prompt forbids that). |

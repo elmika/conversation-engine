@@ -1,6 +1,6 @@
 ---
 name: verification-gate
-description: "Details of the end-to-end verification gate: smoke tests (make smoke), the browser QA suite, and Fly deploy pitfalls. Use when finishing a user-facing change, writing the status summary, or deploying."
+description: "Details of the end-to-end verification gate: smoke tests (make smoke), browser tests (make e2e), the browser QA suite, and Fly deploy pitfalls. Use when finishing a user-facing change, writing the status summary, or deploying."
 ---
 
 <!-- Moved verbatim from CLAUDE.md (issue #14). -->
@@ -11,6 +11,10 @@ A change to a user-facing flow is **not "done" and never "ready to merge" until 
 
 - After finishing a feature or a review pass on a branch, smoke-test the real path (e.g. for the learning flow: new user → setup → outline → complete-setup → first course session → end-session → next session).
 - For the **course-session lifecycle** (intro → core → closure, session-length capture/time-over), `make smoke` runs a scripted, self-checking live test against the running stack (`scripts/smoke_lesson_lifecycle.py`). It needs `make up` + a real `OPENAI_API_KEY` and makes real LLM calls. Use/extend it as the standing closing gate for that flow.
+- `make e2e` runs course setup in a real browser (Playwright, desktop and phone size) on a throwaway stack, and CI runs it on every push. It needs no API key and doesn't touch `make up`.
+  - **It proves** the production frontend, the BFF and the real API work together from consent to the first session: turn count, compile indicator, "Let's start", conversations and History, no console or HTTP errors.
+  - **It doesn't prove** anything a model decides or how long it takes: the Tutor's replies are fixed files (`e2e/replies/`). Prompt or model changes, personalisation, latency, a real phone, and everything after the first session's opening message still need a live run. A green `make e2e` alone doesn't close this gate.
+  - Changing the setup flow means updating `frontend/e2e/course-setup.spec.ts`, and the reply files if the turns change. A failure leaves a report and trace in `e2e-output/`.
 - `docs/qa-test-suite.md` is the browser-level counterpart to `make smoke` — numbered UI scripts (exact action → exact expected result) for course setup and the first learning session, runnable identically by a human or an AI agent driving Chrome. Use it as the concrete checklist when this gate calls for exercising the actual UI, and extend it whenever a new user-facing flow needs the same treatment.
 - In your summary, state explicitly **what was exercised and what was not** (e.g. "API + BFF verified via curl; browser UI not clicked through").
 - Do not describe a branch as "ready to merge." Report status and leave the merge decision to the user.
