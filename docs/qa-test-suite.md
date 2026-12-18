@@ -20,7 +20,8 @@ This complements, but doesn't replace, the other verification layers:
 
 ## How to run
 
-**Prerequisites:** `make up` running, a real `OPENAI_API_KEY` in `.env` (these tests make real
+**Prerequisites:** `make up` running, real `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` values in
+`.env` (the outline runs on `claude-sonnet-5-5`; these tests make real
 LLM calls — expect real cost and latency; see "Known flaky signals" below before failing a run
 on speed).
 
@@ -51,15 +52,15 @@ button presence/state, missing icon, etc.).
 |---|---|---|
 | 1.1 | Navigate to `http://localhost:3000` | The **consent screen** comes first, with **Continue** disabled until the box is ticked. Tick it and click **Continue**: you land on `/u/{uuid}/chat/{conversationId}`. No blank screen, no further click needed to start. A new "Setup — Profile & Goal" conversation is already **Active** in the History sidebar. |
 | 1.2 | Observe the first assistant message (no user input yet) | The **AI has already sent the first message** — the input is never blank waiting on the learner. Message is a short warm welcome + one-line explanation of what's about to happen, ending with a single question asking for the learner's **name**. 📸 |
-| 1.3 | Reply with a free-text message that includes your name, role, and a stated learning goal (e.g. *"I'm Alex, a backend engineer, I want to learn pandas for data analysis"*) → Enter | Message sends (appears as a right-aligned bubble); a typing indicator appears; assistant reply addresses you **by name** and asks exactly **one** follow-up question, about your **industry**. No re-asking for your name. |
-| 1.4 | Reply describing your industry | Assistant reply acknowledges it and asks **one** question about **why** you want this skill now / your motivation. |
-| 1.5 | Reply describing your motivation | Assistant reply asks **one** question about your usual **session length** (e.g. "15 min / 30 min / an hour"). |
-| 1.6 | Reply with a session length (e.g. "20-30 minutes") | While waiting: the dedicated **"Compiling your personalised course…"** indicator appears (spinner + "This can take a minute or two." + a live elapsed-seconds counter, e.g. "37s elapsed") — **not** the generic three-dot indicator. The counter must visibly increment across two checks a few seconds apart. Once content arrives: assistant proposes a **structured course outline**: a numbered list of modules (each with a bold title + one-sentence description), visibly tailored to the stated goal/industry (not generic). Ends by asking whether the outline looks right or needs changes. The Tutor must **not** mention **"Let's start"**: the button is the UI's to offer (step 1.7). **This is the one step allowed to be slow** — up to ~2 minutes is fine, beyond ~5 minutes is a bug to flag regardless of cause. 📸 |
+| 1.3 | Reply with a free-text message that includes your name, role, and a stated learning goal (e.g. *"I'm Alex, a backend engineer, I want to learn pandas for data analysis"*) → Enter | Message sends (appears as a right-aligned bubble); a typing indicator appears; assistant reply addresses you **by name** and asks exactly **one** question, about **what you do for work** (role, industry), even though you already mentioned your role. No re-asking for your name. |
+| 1.4 | Reply describing your role and industry | Assistant reply acknowledges it briefly and asks **one** question: **what you'd like to learn**. It asks this even though you gave a goal in step 1.3: each of the four questions always gets its own turn. |
+| 1.5 | Reply with what you'd like to learn | Assistant reply asks **one** question about your usual **session length** (e.g. "15 min / 30 min / an hour"). No outline yet. |
+| 1.6 | Reply with a session length (e.g. "20-30 minutes") | While waiting: the dedicated **"Compiling your personalised course…"** indicator appears (spinner + "This can take a minute or two." + a live elapsed-seconds counter, e.g. "7s elapsed") — **not** the generic three-dot indicator. The counter must visibly increment across two checks a few seconds apart. Once content arrives: assistant proposes a **structured course outline**: a numbered list of modules (each with a bold title + one-sentence description), visibly tailored to the stated goal/industry (not generic). Ends by asking whether the outline looks right or needs changes. The Tutor must **not** mention **"Let's start"**: the button is the UI's to offer (step 1.7). **This is the one step with a longer limit**: 10 seconds is the target, 30 seconds or more is a fail. 📸 |
 | 1.7 | 📸 Inspect the area above the message input | A highlighted bar reads **"Happy with this course outline?"** … "reply below to change it", with a prominent **"Let's start"** button (sparkle icon). It is visible without scrolling, including at mobile width. The header has **no** "Let's start" button. |
 | 1.8 | Click **"Let's start"** | No error toast/banner. Within a few seconds, you are navigated into a **new** conversation, named after the proposed course, marked **Active** in History. The old "Setup — Profile & Goal" conversation remains in History but is **no longer Active**. |
 | 1.9 | 📸 Inspect History sidebar | Exactly **2** conversations exist for this learner: the Setup conversation (inactive) and the new course conversation (active). No duplicates, no orphaned/empty conversations. |
 
-**Pass criteria:** every step above matches; browser console has no errors (`read_console_messages`, `onlyErrors: true`); no HTTP 4xx/5xx in the network/API logs for this learner's requests except expected validation cases (none in this script); **latency requirement** — steps 1.2–1.5 (the framing Q&A) must each respond within **~3 seconds**, and **~5 seconds is already a fail**; step 1.6 (the course-outline compile) follows the separate 2 min / 5 min bands below instead.
+**Pass criteria:** every step above matches; browser console has no errors (`read_console_messages`, `onlyErrors: true`); no HTTP 4xx/5xx in the network/API logs for this learner's requests except expected validation cases (none in this script); **latency requirement** — steps 1.2–1.5 (the framing Q&A) must each respond within **~3 seconds**, and **~5 seconds is already a fail**; step 1.6 (the course-outline compile) has its own limit: **10 seconds** is the target, **30 seconds or more is a fail**.
 
 ### What `make e2e` covers
 
@@ -120,16 +121,16 @@ Two bands, depending on what the turn is doing:
 The course-outline compile used to be the one generation in the whole flow worth trading speed
 for quality (see `docs/roadmap.md` item 1) — while it ran on `gpt-5.4-pro` a 1–2 minute wait was
 acceptable *only* if the learner saw the dedicated indicator, not the bare chat typing indicator.
-Since the `gpt-5.6-luna` switch (`docs/model-decisions.md` Test 1) the outline turn normally
-completes in 4–7 seconds, so it's now much closer to an ordinary turn's budget — the indicator
-still fires (it's driven by prompt slug, not a timer), but a run regularly landing near the old
-2-minute band would itself be the regression to file. Every other step failing its threshold is a
+Since the move off that model (`docs/model-decisions.md` Test 1, which set the 10 s / 30 s limit;
+Test 5 for the current `claude-sonnet-5-5`) the outline turn takes seconds, so it's now much closer
+to an ordinary turn's budget. The indicator still fires (it's driven by prompt slug, not a timer),
+but 30 seconds or more is a regression to file. Every other step failing its threshold is a
 bug to file, not noise to shrug off — 3 seconds is already a noticeably long wait for a short
 conversational reply, and 5+ seconds is a clear regression regardless of model.
 
 **Both thresholds are shipped and enforced as of 2026-08-04** (`docs/roadmap.md` items 1 and 3):
 `user-profile-collection` covers only the 4 framing questions on `gpt-4.1` (steps 1.2–1.5 respond
-in 1.4–3.5s), and a separate `course-outline-proposal` prompt (`gpt-5.6-luna` as of 2026-08-07)
+in 1.4–3.5s), and a separate `course-outline-proposal` prompt (`claude-sonnet-5-5`, set in its frontmatter)
 handles just the outline turn, paired with the loading indicator above. A failing run on steps
 1.2–1.5 now signals a real regression, not an open roadmap item.
 
@@ -180,4 +181,4 @@ handles just the outline turn, paired with the loading indicator above. A failin
 | 2026-08-03 | Initial version, derived from the first live run of both tests. |
 | 2026-08-04 | Setup phase split (roadmap item 1) and course-outline loading indicator (roadmap item 3) shipped and live-verified; latency requirement is now enforced rather than aspirational. Added AI-agent click-reliability and tool-latency notes. |
 | 2026-09-29 | Within-module progress checklist shipped (`product/use-cases/courses/session-start.md` + `session-end.md` in the vault) — step 2.6 now also checks the current module's sub-point checklist renders on the session-complete card. |
-| 2026-12-18 | `make e2e` covers the structure of Test 1 on every push. Step 1.1 now starts at the consent screen, and step 1.6 no longer expects the Tutor to point at "Let's start" (its prompt forbids that). |
+| 2026-12-18 | `make e2e` covers the structure of Test 1 on every push. Step 1.1 now starts at the consent screen, and step 1.6 no longer expects the Tutor to point at "Let's start" (its prompt forbids that). Steps 1.3–1.5 now follow the Setup prompt's four questions, and the outline limit is 10 s target, 30 s fail throughout. |
