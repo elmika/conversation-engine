@@ -138,7 +138,7 @@ export function ChatShell({ userId, conversationId }: ChatShellProps) {
   // once the outline exists; before that it would run extraction against a
   // partial transcript (the backend also rejects this with 400, but gating here
   // avoids a dead/misleading click — docs/roadmap.md item 6).
-  const SETUP_FRAMING_TURNS = 5;
+  const SETUP_FRAMING_TURNS = 4;
   const setupOutlineReady =
     localMessages.filter((m) => m.role === "user").length >= SETUP_FRAMING_TURNS;
 
