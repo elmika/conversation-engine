@@ -16,14 +16,19 @@ locally and in CI, then revert and show green. The evidence goes in the PR body.
 4. **Commit the plants alone**, message `test(gate): planted violations, revert after CI (#…)`.
    Take the prefix from the user's brief before committing; amending a commit later means a new
    SHA in every note that cites it.
-5. **The user pushes.** First a plain push: pre-push should block it, and its output is evidence.
-   Then one `--no-verify` push for the planted commit only. Record it in the PR body as
-   `Decision (<user>): --no-verify for the planted commit's push only, to get the CI red run.`
-   with an `Outcome:` line.
+5. **The user pushes**, with a plain push first. Pre-push only blocks plants its own checks can see:
+   doc references, file length and ruff.
+   - **It blocks the push:** its output is evidence. Then one `--no-verify` push for the planted
+     commit only. Record it in the PR body as
+     `Decision (<user>): --no-verify for the planted commit's push only, to get the CI red run.`
+     with an `Outcome:` line.
+   - **It lets the push through** (e.g. a plant only a test catches): `--no-verify` isn't needed.
+     Record that the hook passed.
 6. **CI red.** `gh run view <id> --json jobs` for the failing steps, `gh run view <id>
    --log-failed` for the lines. Record the run URL and a table: step, plant, what CI printed.
-7. **Revert only the planted commit** (`git revert --no-commit <sha>`, then `git commit -F` a
-   message file). Later fix commits stay. Run `make lint` and `make test-backend`: both green.
+7. **Revert only the planted commit**, as two separate commands: `git revert --no-commit <sha>`,
+   then `git commit -F` a message file. Chained in one command, the commit guard blocks them.
+   Later fix commits stay. Run `make lint` and `make test-backend`: both green.
 8. **The user plain-pushes the revert.** Record the green run URL and its summary lines.
 
 ## While the plants are in
