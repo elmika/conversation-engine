@@ -1,5 +1,8 @@
 """Application configuration from environment."""
 
+from typing import Literal
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +13,8 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # A validation error is logged at startup, and its input would include the API keys.
+        hide_input_in_errors=True,
     )
 
     openai_api_key: str = ""
@@ -42,3 +47,18 @@ class Settings(BaseSettings):
     # Static bearer token for admin-only routes. An unset token must never mean
     # "open" — require_admin() fails closed (401) when this is empty.
     admin_token: str = ""
+
+    # "fake" answers from files instead of calling a provider, for `make e2e` only.
+    llm_adapter: Literal["live", "fake"] = "live"
+    llm_fake_replies_dir: str = "./e2e/replies"
+    # Fly sets this itself on every machine, so the check below needs no config of ours.
+    fly_app_name: str = ""
+
+    @model_validator(mode="after")
+    def _refuse_fake_llm_on_fly(self) -> "Settings":
+        if self.llm_adapter == "fake" and self.fly_app_name:
+            raise ValueError(
+                f"LLM_ADAPTER=fake is for local and CI browser tests, never a deployed app "
+                f"(FLY_APP_NAME={self.fly_app_name}). Unset LLM_ADAPTER."
+            )
+        return self
