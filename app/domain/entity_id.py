@@ -28,3 +28,11 @@ def entity_id(value: str) -> str:
     if not is_plain or parsed.variant != RFC_4122 or parsed.version != 4:
         raise InvalidEntityId("An id must be a UUID version 4")
     return str(parsed)
+
+
+def stored_id(value: str) -> str:
+    """The form an existing entity's id is stored in. An id from before the rule stays as it is."""
+    try:
+        return entity_id(value)
+    except InvalidEntityId:
+        return value
