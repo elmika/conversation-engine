@@ -15,8 +15,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getOrCreateUserId } from "@/lib/user-id";
-import { fetchConsentStatus, recordConsent } from "@/lib/api-client";
-import { ConsentScreen } from "@/components/ConsentScreen";
+import { fetchConsentStatus } from "@/lib/api-client";
+import { completeOnboarding } from "@/lib/onboarding";
+import { CONSENT_VERSION, ConsentScreen } from "@/components/ConsentScreen";
 
 export default function Home() {
   const router = useRouter();
@@ -50,7 +51,7 @@ export default function Home() {
     setIsSubmitting(true);
     setError(null);
     try {
-      await recordConsent(userId);
+      await completeOnboarding(userId, CONSENT_VERSION);
       router.replace(`/u/${userId}/chat`);
     } catch {
       setError("Couldn't save your consent. Please try again.");

@@ -5,6 +5,9 @@
  * currently stored in this browser — for testing/demos where you want a
  * fresh learner without manually clearing localStorage.
  *
+ * It is also the invite link: /new?engine=scripted|agent sets the Learner's
+ * Default Tutor Engine. An engine we don't know is ignored.
+ *
  * Unlike "/", this never reuses an existing stored UUID. Consent is always
  * unrecorded for a freshly-minted id, so this skips the consent-status
  * check "/" does and shows the consent screen directly. Once the freshly
@@ -17,8 +20,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { mintNewUserId } from "@/lib/user-id";
-import { recordConsent } from "@/lib/api-client";
-import { ConsentScreen } from "@/components/ConsentScreen";
+import { completeOnboarding, parseEngine, startOnboarding } from "@/lib/onboarding";
+import { CONSENT_VERSION, ConsentScreen } from "@/components/ConsentScreen";
 
 export default function NewUserPage() {
   const router = useRouter();
@@ -27,7 +30,10 @@ export default function NewUserPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setUserId(mintNewUserId());
+    const id = mintNewUserId();
+    const engine = new URLSearchParams(window.location.search).get("engine");
+    startOnboarding(id, parseEngine(engine));
+    setUserId(id);
   }, []);
 
   async function handleContinue() {
@@ -35,7 +41,7 @@ export default function NewUserPage() {
     setIsSubmitting(true);
     setError(null);
     try {
-      await recordConsent(userId);
+      await completeOnboarding(userId, CONSENT_VERSION);
       router.replace(`/u/${userId}/chat`);
     } catch {
       setError("Couldn't save your consent. Please try again.");

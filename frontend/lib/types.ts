@@ -165,6 +165,33 @@ export interface ConsentStatus {
   consented_at: string | null;
 }
 
+export type TutorEngine = "scripted" | "agent";
+
+export type OnboardingStep = "user" | "consent" | "learner" | "course";
+
+/** Where a person is in onboarding. Without `onboarding`, nothing is missing. */
+export interface UserStatus {
+  has_profile: boolean;
+  onboarding?: {
+    missing: OnboardingStep[];
+    awaiting_migration: boolean;
+  };
+  course?: {
+    id: string;
+    tutor_engine: TutorEngine;
+    tutor_available: boolean;
+  } | null;
+}
+
+/** Body of POST /api/onboarding. The browser makes the ids, so a retry sends the same ones. */
+export interface OnboardingRequest {
+  user_id: string;
+  /** Only when the person just accepted the consent screen. */
+  consent?: { id: string; version: string };
+  course_id: string;
+  engine?: TutorEngine;
+}
+
 /**
  * Payload of the terminal `done` event.
  * On success: conversation_id, assistant_message are present (no model/
