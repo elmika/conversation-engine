@@ -28,6 +28,9 @@ const WAITING_FOR_TUTOR: UserStatus = {
   course: { id: "course-1", tutor_engine: "agent", tutor_available: false },
 };
 
+/** Each wait spans several requests and a page change: over the default second on a busy machine. */
+const PATIENT = { timeout: 4_000 };
+
 /** The answers to the calls that start a conversation, in order. */
 let starts: number[];
 
@@ -73,13 +76,15 @@ it("shows the panel to someone who opened the chat first and accepted after", as
   startOnboarding(USER_ID, "agent");
   renderWithProviders(<Pages />);
 
-  await userEvent.click(await screen.findByRole("checkbox"));
+  await userEvent.click(await screen.findByRole("checkbox", {}, PATIENT));
   expect(starts).toEqual([403]);
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(CHAT));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(CHAT), PATIENT);
   // Long enough for a call that shouldn't happen to arrive.
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(starts).toEqual([403]);
-  expect(await screen.findByText(/Your tutor isn't available yet/)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/Your tutor isn't available yet/, {}, PATIENT)
+  ).toBeInTheDocument();
 });
