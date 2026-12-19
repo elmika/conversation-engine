@@ -8,7 +8,7 @@
  */
 
 import { postOnboarding } from "./api-client";
-import type { TutorEngine, UserStatus } from "./types";
+import type { OnboardingStep, TutorEngine, UserStatus } from "./types";
 
 const PENDING_KEY = "learning-platform-onboarding";
 
@@ -60,6 +60,14 @@ export async function completeOnboarding(
   });
   if (!status.onboarding?.missing.length) localStorage.removeItem(PENDING_KEY);
   return status;
+}
+
+/**
+ * Whether what is missing needs the person: only they can accept the consent screen, so a
+ * missing User or Consent is never created without them.
+ */
+export function needsPerson(missing: OnboardingStep[]): boolean {
+  return missing.includes("user") || missing.includes("consent");
 }
 
 /** What is kept for this User, or null if there is nothing, or it is someone else's. */

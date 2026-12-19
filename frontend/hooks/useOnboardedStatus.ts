@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchUserStatus } from "@/lib/api-client";
-import { completeOnboarding } from "@/lib/onboarding";
+import { completeOnboarding, needsPerson } from "@/lib/onboarding";
 import type { UserStatus } from "@/lib/types";
 
 /**
@@ -9,7 +9,7 @@ import type { UserStatus } from "@/lib/types";
  */
 function canBeCompleted(status: UserStatus | undefined): boolean {
   const missing = status?.onboarding?.missing ?? [];
-  return missing.length > 0 && !missing.includes("user") && !missing.includes("consent");
+  return missing.length > 0 && !needsPerson(missing);
 }
 
 /**

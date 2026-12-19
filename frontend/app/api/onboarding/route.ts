@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { proxyJson } from "@/lib/bff";
-import { parseEngine } from "@/lib/onboarding";
+import { needsPerson, parseEngine } from "@/lib/onboarding";
 import type { OnboardingRequest, OnboardingStep, UserStatus } from "@/lib/types";
 
 /**
@@ -20,8 +20,7 @@ export async function POST(request: NextRequest) {
   const missing = status.onboarding?.missing ?? [];
 
   // Only a person on the consent screen can give a Consent: a returning visit never records one.
-  const needsConsent = missing.includes("user") || missing.includes("consent");
-  if (missing.length === 0 || (needsConsent && !onboarding.consent)) return current;
+  if (missing.length === 0 || (needsPerson(missing) && !onboarding.consent)) return current;
 
   for (const step of missing) {
     const res = await create(step, onboarding);
