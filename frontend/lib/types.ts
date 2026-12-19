@@ -165,11 +165,6 @@ export interface ConsentStatus {
   consented_at: string | null;
 }
 
-export interface ConsentRecordResponse {
-  status: string;
-  consented_at: string;
-}
-
 /**
  * Payload of the terminal `done` event.
  * On success: conversation_id, assistant_message are present (no model/

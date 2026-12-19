@@ -10,7 +10,6 @@
 
 import { getAdminToken, clearAdminToken } from "./adminToken";
 import type {
-  ConsentRecordResponse,
   ConsentStatus,
   ConversationListResponse,
   ConversationRequest,
@@ -217,9 +216,11 @@ export async function fetchConsentStatus(userId: string): Promise<ConsentStatus>
   return handleResponse(res);
 }
 
-export async function recordConsent(userId: string): Promise<ConsentRecordResponse> {
+export async function recordConsent(userId: string): Promise<void> {
   const res = await fetch(`/api/u/${userId}/consent`, { method: "POST" });
-  return handleResponse(res);
+  if (!res.ok) {
+    throw new ApiError(res.status, await parseErrorDetail(res));
+  }
 }
 
 // ---------------------------------------------------------------------------

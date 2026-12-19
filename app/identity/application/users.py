@@ -53,8 +53,8 @@ def _utc_now() -> datetime:
 class IdentityService:
     """Create Users, record their Consents, and say whether they have consented.
 
-    The creating methods let the domain's refusals through. They put an id in its stored form before
-    looking it up, or an uppercase repeat would miss the row it repeats.
+    The creating methods let the domain's refusals through. Every id is put in its stored form
+    before it is looked up, or an uppercase one would miss its row.
     """
 
     def __init__(self, users: UserRepo, now: Callable[[], datetime] = _utc_now) -> None:
@@ -93,9 +93,9 @@ class IdentityService:
 
     def get_user(self, user_id: str) -> Optional[User]:
         """Load a User, or None."""
-        return self._users.get(user_id)
+        return self._users.get(stored_id(user_id))
 
     def consent_standing(self, user_id: str) -> ConsentStanding:
         """What kind of Consent this person has given. NONE for an unknown id."""
-        user = self._users.get(user_id)
+        user = self.get_user(user_id)
         return user.consent_standing if user else ConsentStanding.NONE

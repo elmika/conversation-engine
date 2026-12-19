@@ -124,6 +124,19 @@ class TestAcceptConsent:
         assert users.consents == {}
 
 
+class TestIdentityReads:
+    def test_an_uppercase_id_finds_the_user(self, identity):
+        user = identity.create_user(ANA)
+        identity.accept_consent(ANA, CONSENT_1, VERSION)
+        assert identity.get_user(ANA.upper()).id == user.id
+        assert identity.consent_standing(ANA.upper()) is ConsentStanding.VERSIONED
+
+    def test_an_id_from_before_the_id_rule_is_looked_up_unchanged(self, identity, users):
+        users.unversioned["Smoke-Old-Id"] = START
+        assert identity.get_user("Smoke-Old-Id").id == "Smoke-Old-Id"
+        assert identity.consent_standing("Smoke-Old-Id") is ConsentStanding.UNVERSIONED
+
+
 def test_someone_unknown_has_no_consent(identity):
     assert identity.get_user("nobody") is None
     assert identity.consent_standing("nobody") is ConsentStanding.NONE

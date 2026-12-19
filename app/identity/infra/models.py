@@ -42,8 +42,8 @@ class ConsentRecord(Base):
 
     __tablename__ = "consent_records"
 
-    # One row per learner — consent is a single yes/no fact, not a log of
-    # attempts. Recording is idempotent (see SQLAlchemyConsentRepo.record).
+    # One row per person. Nothing writes here any more: a new Consent is a ConsentRow. Old records
+    # are still read (SQLAlchemyUserRepo.get), because they still count as consent.
     user_id: Mapped[str] = mapped_column(String, primary_key=True)
     consented_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

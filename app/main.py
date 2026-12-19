@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 import app.infra.persistence.db as _db
 from app.api.middleware import RequestIdAndTimingMiddleware
+from app.api.onboarding_routes import onboarding_router
 from app.api.routes import admin_user_router, router, user_router
 from app.identity.infra.models import Base as IdentityBase
 from app.infra.llm_anthropic import AnthropicLLMAdapter
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(Exception, unhandled_exception_handler)
     app.add_middleware(RequestIdAndTimingMiddleware)
     app.include_router(router, tags=["api"])
+    app.include_router(onboarding_router, tags=["onboarding"])
     app.include_router(user_router, tags=["conversations"])
     app.include_router(admin_user_router, tags=["admin"])
     return app

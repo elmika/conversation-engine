@@ -14,8 +14,6 @@ from app.api.schemas import (
     AdminConversationResponse,
     AdminInitSessionRequest,
     CompleteSetupResponse,
-    ConsentRecordResponse,
-    ConsentStatusResponse,
     ConversationListResponse,
     ConversationRenameRequest,
     ConversationRequest,
@@ -44,8 +42,8 @@ from app.domain.model_registry import list_models
 from app.domain.pricing import estimate_cost_usd
 from app.domain.prompt_template import PromptTemplateError, validate_template
 from app.domain.usage_ceiling import CapExceeded, cap_message
-from app.identity.application.consent import ConsentRepo, has_consented
-from app.identity.infra.repo_consent import SQLAlchemyConsentRepo
+from app.identity.application.users import IdentityService
+from app.identity.infra.repo_user import SQLAlchemyUserRepo
 from app.infra.persistence.db import get_session
 from app.infra.persistence.repo_prompt import SQLAlchemyPromptRepo
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
@@ -115,13 +113,15 @@ def get_prompt_repo(db=Depends(get_session)) -> PromptRepo:
     return SQLAlchemyPromptRepo(db)
 
 
-def get_consent_repo(db=Depends(get_session)) -> SQLAlchemyConsentRepo:
-    """Provide a consent repo for the current request session."""
-    return SQLAlchemyConsentRepo(db)
+def get_identity_service(db=Depends(get_session)) -> IdentityService:
+    """Provide Identity's service for the current request session."""
+    return IdentityService(SQLAlchemyUserRepo(db))
 
 
-def require_consent(user_id: str, consent_repo: ConsentRepo = Depends(get_consent_repo)) -> None:
-    """Gate conversation-creation routes behind a recorded consent record.
+def require_consent(
+    user_id: str, identity: IdentityService = Depends(get_identity_service)
+) -> None:
+    """Gate conversation-creation routes behind a recorded Consent.
 
     Defense in depth against the frontend gate being bypassed (e.g. a direct
     API call) — the UI is expected to have already recorded consent via
@@ -129,7 +129,8 @@ def require_consent(user_id: str, consent_repo: ConsentRepo = Depends(get_consen
     The gate stays here at the edge because Chat, the layer it guards, sits
     below Identity and can't know it (ADR 0011); the check is Identity's.
     """
-    if not has_consented(consent_repo, user_id):
+    user = identity.get_user(user_id)
+    if user is None or not user.has_consented:
         raise HTTPException(
             status_code=403,
             detail="Consent required before starting a conversation",
@@ -236,54 +237,6 @@ async def list_models_endpoint() -> ModelsResponse:
 
 
 # ── User-scoped routes (/u/{user_id}/...) ────────────────────────────────────
-
-
-@user_router.get("/status")
-async def get_user_status(
-    user_id: str,
-    settings: Settings = Depends(get_settings),
-) -> dict:
-    """Return whether a learner profile exists for this user_id.
-
-    Response: {"has_profile": bool}
-    Frontend uses this to route new users to the setup flow.
-    """
-    resolver = FileSlotResolver(settings.sections_dir, user_id)
-    has_profile = await asyncio.to_thread(resolver.exists, "user")
-    return {"has_profile": has_profile}
-
-
-@user_router.get("/consent", response_model=ConsentStatusResponse)
-async def get_consent_status(
-    user_id: str,
-    consent_repo: SQLAlchemyConsentRepo = Depends(get_consent_repo),
-) -> ConsentStatusResponse:
-    """Return whether this learner has a recorded consent record.
-
-    Checked before the frontend's root redirect — a fresh UUID has never
-    consented, so the frontend shows the consent screen; a returning UUID with
-    a record skips straight to chat.
-    """
-    consented_at = await asyncio.to_thread(consent_repo.get_consented_at, user_id)
-    return ConsentStatusResponse(consented=consented_at is not None, consented_at=consented_at)
-
-
-@user_router.post("/consent", response_model=ConsentRecordResponse)
-async def record_consent(
-    user_id: str,
-    db=Depends(get_session),
-    consent_repo: SQLAlchemyConsentRepo = Depends(get_consent_repo),
-) -> ConsentRecordResponse:
-    """Record that this learner has agreed to the consent disclosure.
-
-    Idempotent: re-posting for an already-consented user_id is a no-op that
-    returns the original timestamp, not a new one.
-    """
-    await asyncio.to_thread(consent_repo.record, user_id)
-    await asyncio.to_thread(db.commit)
-    consented_at = await asyncio.to_thread(consent_repo.get_consented_at, user_id)
-    assert consented_at is not None  # just recorded (or already existed)
-    return ConsentRecordResponse(consented_at=consented_at)
 
 
 @user_router.post(

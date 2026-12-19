@@ -158,14 +158,29 @@ class CompleteSetupResponse(BaseModel):
     status: str = "completed"
 
 
+class UserCreateRequest(BaseModel):
+    id: str
+
+
+class UserResponse(BaseModel):
+    id: str
+    created_at: datetime
+
+
 class ConsentStatusResponse(BaseModel):
     consented: bool
     consented_at: Optional[datetime] = None
 
 
-class ConsentRecordResponse(BaseModel):
-    status: str = "recorded"
-    consented_at: datetime
+class ConsentCreateRequest(BaseModel):
+    id: str
+    consent_version: str = Field(..., min_length=1)
+
+
+class ConsentResponse(BaseModel):
+    id: str
+    consent_version: str
+    accepted_at: datetime
 
 
 class PromptSchema(BaseModel):
