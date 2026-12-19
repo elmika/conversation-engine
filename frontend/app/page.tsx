@@ -14,6 +14,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { getOrCreateUserId } from "@/lib/user-id";
 import { fetchConsentStatus } from "@/lib/api-client";
 import { completeOnboarding } from "@/lib/onboarding";
@@ -21,6 +22,7 @@ import { CONSENT_VERSION, ConsentScreen } from "@/components/ConsentScreen";
 
 export default function Home() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [needsConsent, setNeedsConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,7 +53,12 @@ export default function Home() {
     setIsSubmitting(true);
     setError(null);
     try {
-      await completeOnboarding(userId, CONSENT_VERSION);
+      const completed = await completeOnboarding(userId, CONSENT_VERSION);
+      // Someone the chat page sent here has a status in the cache from before they accepted.
+      // A read of it that is still running must not overwrite the fresh one.
+      const statusKey = ["user-status", userId];
+      await queryClient.cancelQueries({ queryKey: statusKey });
+      queryClient.setQueryData(statusKey, completed);
       router.replace(`/u/${userId}/chat`);
     } catch {
       setError("Couldn't save your consent. Please try again.");
