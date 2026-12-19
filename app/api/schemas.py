@@ -5,6 +5,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from app.learning.domain.learner import TutorEngine
+
 
 class ConversationMessage(BaseModel):
     """Single message in a conversation turn."""
@@ -181,6 +183,47 @@ class ConsentResponse(BaseModel):
     id: str
     consent_version: str
     accepted_at: datetime
+
+
+class LearnerCreateRequest(BaseModel):
+    id: str
+    default_tutor_engine: Optional[TutorEngine] = None
+
+
+class LearnerResponse(BaseModel):
+    id: str
+    default_tutor_engine: TutorEngine
+    created_at: datetime
+
+
+class CourseCreateRequest(BaseModel):
+    id: str
+    tutor_engine: Optional[TutorEngine] = None
+
+
+class CourseResponse(BaseModel):
+    id: str
+    tutor_engine: TutorEngine
+    created_at: datetime
+
+
+class OnboardingStateSchema(BaseModel):
+    """The onboarding steps still to do, in order: "user", "consent", "learner", "course"."""
+
+    missing: list[str]
+    awaiting_migration: bool
+
+
+class CourseStatusSchema(BaseModel):
+    id: str
+    tutor_engine: TutorEngine
+    tutor_available: bool
+
+
+class UserStatusResponse(BaseModel):
+    has_profile: bool
+    onboarding: OnboardingStateSchema
+    course: Optional[CourseStatusSchema] = None
 
 
 class PromptSchema(BaseModel):

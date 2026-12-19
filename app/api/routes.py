@@ -9,6 +9,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.dependencies import get_settings, require_available_tutor, require_consent
 from app.api.schemas import (
     AdminConversationRequest,
     AdminConversationResponse,
@@ -42,8 +43,6 @@ from app.domain.model_registry import list_models
 from app.domain.pricing import estimate_cost_usd
 from app.domain.prompt_template import PromptTemplateError, validate_template
 from app.domain.usage_ceiling import CapExceeded, cap_message
-from app.identity.application.users import IdentityService
-from app.identity.infra.repo_user import SQLAlchemyUserRepo
 from app.infra.persistence.db import get_session
 from app.infra.persistence.repo_prompt import SQLAlchemyPromptRepo
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
@@ -61,11 +60,6 @@ router = APIRouter()
 
 # User-scoped router — all conversation routes live under /u/{user_id}.
 user_router = APIRouter(prefix="/u/{user_id}")
-
-
-def get_settings(request: Request) -> Settings:
-    """Provide settings from app.state (injected in main lifespan)."""
-    return request.app.state.settings
 
 
 def get_llm(request: Request) -> LLMPort:
@@ -111,30 +105,6 @@ def get_uow_factory(db=Depends(get_session)):
 def get_prompt_repo(db=Depends(get_session)) -> PromptRepo:
     """Provide a PromptRepo for the current request session."""
     return SQLAlchemyPromptRepo(db)
-
-
-def get_identity_service(db=Depends(get_session)) -> IdentityService:
-    """Provide Identity's service for the current request session."""
-    return IdentityService(SQLAlchemyUserRepo(db))
-
-
-def require_consent(
-    user_id: str, identity: IdentityService = Depends(get_identity_service)
-) -> None:
-    """Gate conversation-creation routes behind a recorded Consent.
-
-    Defense in depth against the frontend gate being bypassed (e.g. a direct
-    API call) — the UI is expected to have already recorded consent via
-    POST /u/{user_id}/consent before ever reaching one of these routes.
-    The gate stays here at the edge because Chat, the layer it guards, sits
-    below Identity and can't know it (ADR 0011); the check is Identity's.
-    """
-    user = identity.get_user(user_id)
-    if user is None or not user.has_consented:
-        raise HTTPException(
-            status_code=403,
-            detail="Consent required before starting a conversation",
-        )
 
 
 def get_preview_service(
@@ -242,6 +212,7 @@ async def list_models_endpoint() -> ModelsResponse:
 @user_router.post(
     "/conversations/stream",
     name="create_conversation_stream",
+    dependencies=[Depends(require_available_tutor)],
 )
 async def create_conversation_stream(  # noqa: C901  # #67
     body: ConversationRequest,
@@ -359,6 +330,7 @@ async def create_conversation_stream(  # noqa: C901  # #67
 @user_router.post(
     "/conversations/init-stream",
     name="init_session_stream",
+    dependencies=[Depends(require_available_tutor)],
 )
 async def init_session_stream(  # noqa: C901, PLR0915  # #67
     user_id: str,
@@ -493,7 +465,12 @@ async def init_session_stream(  # noqa: C901, PLR0915  # #67
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
-@user_router.post("/conversations", name="create_conversation", response_model=ConversationResponse)
+@user_router.post(
+    "/conversations",
+    name="create_conversation",
+    response_model=ConversationResponse,
+    dependencies=[Depends(require_available_tutor)],
+)
 async def create_conversation(
     body: ConversationRequest,
     settings: Settings = Depends(get_settings),
