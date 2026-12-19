@@ -17,11 +17,23 @@ from app.identity.application.users import IdentityService
 from app.identity.domain.user import Consent, ConsentExists, User, UserExists
 from app.identity.infra.models import Base as IdentityBase
 from app.identity.infra.repo_user import SQLAlchemyUserRepo
+from app.learning.application.onboarding import OnboardingService
+from app.learning.domain.learner import (
+    Course,
+    CourseExists,
+    Learner,
+    LearnerExists,
+    TutorEngine,
+)
+from app.learning.infra.models import Base as LearningBase
+from app.learning.infra.repo_learner import SQLAlchemyLearnerRepo
 
 ANA = "3f2b8c1e-9d4a-4c6b-8e2f-1a2b3c4d5e6f"
 BEN = "a1b2c3d4-e5f6-4a7b-9c8d-0e1f2a3b4c5d"
 CONSENT_1 = "11111111-1111-4111-8111-111111111111"
 CONSENT_2 = "22222222-2222-4222-9222-222222222222"
+COURSE_1 = "c1111111-1111-4111-8111-111111111111"
+COURSE_2 = "c2222222-2222-4222-9222-222222222222"
 
 START = datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc)
 
@@ -45,6 +57,7 @@ def open_session(tmp_path):
             dbapi_connection.execute("PRAGMA busy_timeout=2000")  # the app waits 30 s
 
         IdentityBase.metadata.create_all(db.get_engine())
+        LearningBase.metadata.create_all(db.get_engine())
         yield open_one
     finally:
         for session in sessions:
@@ -150,3 +163,76 @@ def test_reading_users_leaves_no_lock(open_session, read):
     users.add_consent(Consent(CONSENT_1, ANA, "2026-09-17", START))
     read(users)  # its session stays open, as it does for the rest of a request
     SQLAlchemyUserRepo(open_session()).add(User(BEN, START))
+
+
+@pytest.fixture
+def onboardings(open_session):
+    """Two OnboardingServices that race, and a third for afterwards. Ana and Ben have consented."""
+    barrier = Barrier(2)
+
+    def service(wrap=lambda repo: repo):
+        session = open_session()
+        identity = IdentityService(SQLAlchemyUserRepo(session))
+        learners = wrap(SQLAlchemyLearnerRepo(session))
+        return OnboardingService(learners, identity, TutorEngine.SCRIPTED)
+
+    users = SQLAlchemyUserRepo(open_session())
+    for person, consent_id in ((ANA, CONSENT_1), (BEN, CONSENT_2)):
+        users.add(User(person, START))
+        users.add_consent(Consent(consent_id, person, "2026-09-17", START))
+    return [service(lambda repo: BothDecideFirst(repo, barrier)) for _ in range(2)], service()
+
+
+def test_two_simultaneous_learners(onboardings):
+    racing, later = onboardings
+    learner, loser, _ = race([partial(service.create_learner, ANA, None) for service in racing])
+    assert loser == (LearnerExists, {"learner": learner})
+    assert loser == answer(lambda: later.create_learner(ANA, None))
+
+
+@pytest.mark.parametrize("ids", [(COURSE_1, COURSE_1), (COURSE_1, COURSE_2)])
+def test_two_simultaneous_courses_for_one_learner(onboardings, ids):
+    racing, later = onboardings
+    later.create_learner(ANA, None)
+    course, loser, lost = race(
+        [
+            partial(service.create_course, ANA, course_id, None)
+            for service, course_id in zip(racing, ids)
+        ]
+    )
+    assert loser == (CourseExists, {"course": course})
+    assert loser == answer(lambda: later.create_course(ANA, ids[lost], None))
+    assert later.status(ANA).course == course
+
+
+def test_two_learners_simultaneously_sending_one_course_id(onboardings):
+    racing, later = onboardings
+    people = (ANA, BEN)
+    for person in people:
+        later.create_learner(person, None)
+    _, loser, lost = race(
+        [
+            partial(service.create_course, person, COURSE_1, None)
+            for service, person in zip(racing, people)
+        ]
+    )
+    assert loser == (IdTaken, {})
+    assert loser == answer(lambda: later.create_course(people[lost], COURSE_1, None))
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda learners: learners.get(ANA),
+        lambda learners: learners.get("nobody"),
+        lambda learners: learners.course_by_id(COURSE_1),
+        lambda learners: learners.course_by_id("nothing"),
+    ],
+    ids=["a learner", "no learner", "a course", "no course"],
+)
+def test_reading_learners_leaves_no_lock(open_session, read):
+    learners = SQLAlchemyLearnerRepo(open_session())
+    learners.add(Learner(ANA, TutorEngine.SCRIPTED, START))
+    learners.add_course(Course(COURSE_1, ANA, TutorEngine.SCRIPTED, START))
+    read(learners)  # its session stays open, as it does for the rest of a request
+    SQLAlchemyLearnerRepo(open_session()).add(Learner(BEN, TutorEngine.SCRIPTED, START))

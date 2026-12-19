@@ -20,6 +20,7 @@ from app.infra.logging import setup_logging
 from app.infra.migrations import run_migrations
 from app.infra.persistence.db import Base, get_engine, init_engine
 from app.infra.prompt_seeder import seed_prompts_from_directory
+from app.learning.infra.models import Base as LearningBase
 from app.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ async def lifespan(app: FastAPI):
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
     IdentityBase.metadata.create_all(bind=engine)  # Identity's tables, same database
+    LearningBase.metadata.create_all(bind=engine)  # Learning's too
     run_migrations(engine)
 
     with _db.SessionLocal() as session:

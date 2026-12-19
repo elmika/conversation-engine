@@ -61,3 +61,30 @@ class InMemoryUserRepo:
         if consent.id in self.consents or same_version:
             raise StorageConflict
         self.consents[consent.id] = consent
+
+
+class InMemoryLearnerRepo:
+    """LearnerRepository over dicts."""
+
+    def __init__(self) -> None:
+        self.learners = {}
+        self.courses = {}
+
+    def get(self, learner_id):
+        learner = self.learners.get(learner_id)
+        own = (c for c in self.courses.values() if c.learner_id == learner_id)
+        return replace(learner, course=next(own, None)) if learner else None
+
+    def course_by_id(self, course_id):
+        return self.courses.get(course_id)
+
+    def add(self, learner):
+        if learner.id in self.learners:
+            raise StorageConflict
+        self.learners[learner.id] = learner
+
+    def add_course(self, course):
+        has_one = any(c.learner_id == course.learner_id for c in self.courses.values())
+        if course.id in self.courses or has_one:
+            raise StorageConflict
+        self.courses[course.id] = course
