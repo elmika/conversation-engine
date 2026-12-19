@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Conversation Engine",
-    "description": "Production-ready FastAPI + OpenAI service with streaming, conversation history, and hexagonal architecture.\n\n## Access points\n- **`base_url`** (`http://localhost:8000`) — FastAPI directly. Use this for backend development and testing.\n- **`frontend_base_url`** (`http://localhost:3000/api`) — Next.js BFF proxy. Use this to test the full stack as the browser would. All paths and schemas are identical.\n\nRun `docker compose up` to start both services together.\n\n## Quick start\n1. Choose your `base_url` or `frontend_base_url` variable, and set `user_id` (any UUID).\n2. Run **Create Conversation** — the test script automatically saves `conversation_id`.\n3. Run **Append Turn** to continue the conversation.\n\n## SSE Streaming\nStreaming endpoints return `text/event-stream`. Use Postman's \"Send and Download\" or a CLI like `curl -N` to observe events in real time. The terminal `done` event always closes the stream.",
+    "description": "Production-ready FastAPI + OpenAI service with streaming, conversation history, and hexagonal architecture.\n\n## Access points\n- **`base_url`** (`http://localhost:8000`) — FastAPI directly. Use this for backend development and testing.\n- **`frontend_base_url`** (`http://localhost:3000/api`) — Next.js BFF proxy. Use this to test the full stack as the browser would. All paths and schemas are identical, except the four onboarding calls (Create User, Record Consent, Create Learner, Create Course): the BFF makes those itself, behind `POST /api/onboarding`.\n\nRun `docker compose up` to start both services together.\n\n## Quick start\n1. Choose your `base_url` or `frontend_base_url` variable, and set `user_id` (any UUID version 4).\n2. Run **Create User**, **Record Consent**, **Create Learner** and **Create Course**, in that order.\n3. Run **Create Conversation** — the test script automatically saves `conversation_id`.\n4. Run **Append Turn** to continue the conversation.\n\n## SSE Streaming\nStreaming endpoints return `text/event-stream`. Use Postman's \"Send and Download\" or a CLI like `curl -N` to observe events in real time. The terminal `done` event always closes the stream.",
     "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -92,11 +92,11 @@
                 "status"
               ]
             },
-            "description": "Returns whether a learner profile exists for this user_id. The frontend uses it to route new users into setup vs. a course session."
+            "description": "Returns the onboarding steps still missing, the Course, and whether a learner profile exists for this user_id. An unknown id is a 200 too, with every step missing. The frontend uses it to complete missing steps, to route new users into setup vs. a course session, and to hold back a Course whose Tutor isn't available."
           },
           "response": [
             {
-              "name": "200 OK — no profile",
+              "name": "200 OK — nothing created yet",
               "status": "OK",
               "code": 200,
               "header": [
@@ -106,7 +106,7 @@
                 }
               ],
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"has_profile\": false\n}"
+              "body": "{\n  \"has_profile\": false,\n  \"onboarding\": {\n    \"missing\": [\"user\", \"consent\", \"learner\", \"course\"],\n    \"awaiting_migration\": false\n  },\n  \"course\": null\n}"
             },
             {
               "name": "200 OK — has profile",
@@ -119,7 +119,105 @@
                 }
               ],
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"has_profile\": true\n}"
+              "body": "{\n  \"has_profile\": true,\n  \"onboarding\": {\n    \"missing\": [],\n    \"awaiting_migration\": false\n  },\n  \"course\": {\n    \"id\": \"c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162\",\n    \"tutor_engine\": \"scripted\",\n    \"tutor_available\": true\n  }\n}"
+            },
+            {
+              "name": "200 OK — Agent Course, Tutor not available",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"has_profile\": false,\n  \"onboarding\": {\n    \"missing\": [],\n    \"awaiting_migration\": false\n  },\n  \"course\": {\n    \"id\": \"c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162\",\n    \"tutor_engine\": \"agent\",\n    \"tutor_available\": false\n  }\n}"
+            },
+            {
+              "name": "200 OK — awaiting migration",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"has_profile\": true,\n  \"onboarding\": {\n    \"missing\": [],\n    \"awaiting_migration\": true\n  },\n  \"course\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{user_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Onboarding step 1. Creates a User with the id the client made, a UUID version 4. A repeat gets a 409 with the existing User."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"id\": \"9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70\",\n  \"created_at\": \"2026-12-19T10:00:00Z\"\n}"
+            },
+            {
+              "name": "409 Conflict — already exists",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"already_exists\",\n    \"message\": \"This User already exists\",\n    \"existing\": {\n      \"id\": \"9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70\",\n      \"created_at\": \"2026-12-19T10:00:00Z\"\n    }\n  }\n}"
+            },
+            {
+              "name": "422 Unprocessable Entity — invalid id",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"invalid_id\",\n    \"message\": \"An id must be a UUID version 4\"\n  }\n}"
             }
           ]
         },
@@ -138,7 +236,7 @@
                 "consent"
               ]
             },
-            "description": "Returns whether this learner has a recorded consent record. Checked by the frontend's root page before the UUID→chat redirect."
+            "description": "Returns whether this person has consented, to any version of the consent screen, and when they first did. Checked by the frontend's root page before the UUID→chat redirect."
           },
           "response": [
             {
@@ -173,6 +271,12 @@
           "name": "Record Consent",
           "request": {
             "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{base_url}}/u/{{user_id}}/consent",
               "host": [
@@ -184,13 +288,22 @@
                 "consent"
               ]
             },
-            "description": "Records that this learner has agreed to the consent disclosure, timestamped and keyed to user_id. Idempotent: re-posting for an already-consented user_id returns the original timestamp."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"consent_version\": \"2026-09-17\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Onboarding step 2. Records that this User accepts one version of the consent screen. A User has one Consent per version: a new version adds a second one, and repeating a version gets a 409 with the first. `existing` is null when the id sent is another User's Consent."
           },
           "response": [
             {
-              "name": "200 OK — recorded",
-              "status": "OK",
-              "code": 200,
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
               "header": [
                 {
                   "key": "Content-Type",
@@ -198,7 +311,257 @@
                 }
               ],
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"recorded\",\n  \"consented_at\": \"2026-09-23T08:51:40Z\"\n}"
+              "body": "{\n  \"id\": \"5d7e9b10-3c2f-4a68-b1d4-7e8f90a1b2c3\",\n  \"consent_version\": \"2026-09-17\",\n  \"accepted_at\": \"2026-12-19T10:00:01Z\"\n}"
+            },
+            {
+              "name": "404 Not Found — no User",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"user_not_found\",\n    \"message\": \"No User has this id\"\n  }\n}"
+            },
+            {
+              "name": "409 Conflict — already exists",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"already_exists\",\n    \"message\": \"This Consent already exists\",\n    \"existing\": {\n      \"id\": \"5d7e9b10-3c2f-4a68-b1d4-7e8f90a1b2c3\",\n      \"consent_version\": \"2026-09-17\",\n      \"accepted_at\": \"2026-12-19T10:00:01Z\"\n    }\n  }\n}"
+            },
+            {
+              "name": "409 Conflict — consent predates versioning",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"consent_predates_versioning\",\n    \"message\": \"This User consented before consent screens had versions\"\n  }\n}"
+            },
+            {
+              "name": "422 Unprocessable Entity — invalid id",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"invalid_id\",\n    \"message\": \"An id must be a UUID version 4\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create Learner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/learners",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "learners"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{user_id}}\",\n  \"default_tutor_engine\": \"scripted\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Onboarding step 3. Makes a User who has consented a Learner, under the same id. `default_tutor_engine` is `scripted` or `agent`; without it, the Learner gets the platform's setting (`DEFAULT_TUTOR_ENGINE`)."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"id\": \"9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70\",\n  \"default_tutor_engine\": \"scripted\",\n  \"created_at\": \"2026-12-19T10:00:02Z\"\n}"
+            },
+            {
+              "name": "403 Forbidden — consent required",
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"consent_required\",\n    \"message\": \"A Learner must be a User who has consented\"\n  }\n}"
+            },
+            {
+              "name": "409 Conflict — already exists",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"already_exists\",\n    \"message\": \"This Learner already exists\",\n    \"existing\": {\n      \"id\": \"9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70\",\n      \"default_tutor_engine\": \"scripted\",\n      \"created_at\": \"2026-12-19T10:00:02Z\"\n    }\n  }\n}"
+            },
+            {
+              "name": "409 Conflict — awaiting migration",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"awaiting_migration\",\n    \"message\": \"This person started before Learners existed, and the migration will create theirs\"\n  }\n}"
+            },
+            {
+              "name": "422 Unprocessable Entity — invalid id",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"invalid_id\",\n    \"message\": \"An id must be a UUID version 4\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create Course",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/learners/{{user_id}}/courses",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "learners",
+                "{{user_id}}",
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Onboarding step 4. Starts the Learner's one Course. An optional `tutor_engine` (`scripted` or `agent`) overrides the Learner's default, and never changes afterwards: a repeat gets a 409 with the existing Course. `existing` is null when the id sent is another Learner's Course."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"id\": \"c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162\",\n  \"tutor_engine\": \"scripted\",\n  \"created_at\": \"2026-12-19T10:00:03Z\"\n}"
+            },
+            {
+              "name": "404 Not Found — no Learner",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"learner_not_found\",\n    \"message\": \"No Learner has this id\"\n  }\n}"
+            },
+            {
+              "name": "409 Conflict — already exists",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"already_exists\",\n    \"message\": \"This Course already exists\",\n    \"existing\": {\n      \"id\": \"c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162\",\n      \"tutor_engine\": \"scripted\",\n      \"created_at\": \"2026-12-19T10:00:03Z\"\n    }\n  }\n}"
+            },
+            {
+              "name": "409 Conflict — id is someone else's",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"already_exists\",\n    \"message\": \"This id is taken\",\n    \"existing\": null\n  }\n}"
+            },
+            {
+              "name": "422 Unprocessable Entity — invalid id",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"invalid_id\",\n    \"message\": \"An id must be a UUID version 4\"\n  }\n}"
             }
           ]
         }
@@ -338,6 +701,19 @@
               ],
               "_postman_previewlanguage": "json",
               "body": "{\n  \"detail\": {\n    \"message\": \"An active conversation already exists\",\n    \"conversation_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\"\n  }\n}"
+            },
+            {
+              "name": "501 Not Implemented — Agent Course",
+              "status": "Not Implemented",
+              "code": 501,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"tutor_unavailable\",\n    \"message\": \"The Tutor for this Course isn't available yet\"\n  }\n}"
             }
           ]
         },
@@ -391,6 +767,19 @@
               ],
               "body": "event: meta\ndata: {\"conversation_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"prompt_slug\": \"default\"}\n\nevent: chunk\ndata: {\"delta\": \"Once upon\"}\n\nevent: chunk\ndata: {\"delta\": \" a time...\"}\n\nevent: done\ndata: {\"conversation_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"assistant_message\": \"Once upon a time...\"}\n\n",
               "_postman_previewlanguage": "text"
+            },
+            {
+              "name": "501 Not Implemented — Agent Course (JSON, not SSE)",
+              "status": "Not Implemented",
+              "code": 501,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"tutor_unavailable\",\n    \"message\": \"The Tutor for this Course isn't available yet\"\n  }\n}"
             }
           ]
         },
@@ -656,6 +1045,19 @@
               ],
               "body": "event: meta\ndata: {\"conversation_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"prompt_slug\": \"course-session-init\"}\n\nevent: chunk\ndata: {\"delta\": \"Welcome back!\"}\n\nevent: done\ndata: {\"conversation_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"assistant_message\": \"Welcome back! Last time we covered...\"}\n\n",
               "_postman_previewlanguage": "text"
+            },
+            {
+              "name": "501 Not Implemented — Agent Course (JSON, not SSE)",
+              "status": "Not Implemented",
+              "code": 501,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"detail\": {\n    \"code\": \"tutor_unavailable\",\n    \"message\": \"The Tutor for this Course isn't available yet\"\n  }\n}"
             }
           ]
         },

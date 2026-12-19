@@ -17,6 +17,10 @@ info:
       served by the Next.js app. The browser always calls this; the FastAPI URL is never
       exposed to the client. All paths and request/response shapes are identical — the BFF
       forwards requests verbatim and pipes streaming responses without buffering.
+      Onboarding is the exception: the BFF doesn't expose the four creation calls
+      (`POST /users`, `/u/{userId}/consent`, `/learners` and `/learners/{learnerId}/courses`).
+      Its own `POST /api/onboarding` makes whichever of them are still missing, and answers
+      with the body of `GET /u/{userId}/status`.
 
     Use `docker compose up` to start both services together.
 
@@ -28,6 +32,14 @@ info:
     `user_id` that created it. Requests for a conversation under a different `user_id`
     are treated as non-existent (404 / 204 / empty) so resources are not enumerable
     across users.
+
+    ## Onboarding
+
+    A new person is created in four steps, in this order: User, Consent, Learner, Course.
+    Each step is its own request, and the client makes every id (a UUID version 4). A
+    Learner has the same id as their User. A step that was already done is refused with a
+    409 that holds the existing entity, so a retry never creates anything twice.
+    `GET /u/{userId}/status` says which steps are still missing.
 
     ## Admin auth
 
@@ -76,7 +88,7 @@ tags:
   - name: health
     description: Service liveness
   - name: users
-    description: Per-user profile status
+    description: Onboarding (User, Consent, Learner, Course) and per-user status
   - name: conversations
     description: Conversation CRUD and chat turns (scoped per user)
   - name: prompts
@@ -106,35 +118,249 @@ paths:
                     type: string
                     example: ok
 
+  /users:
+    post:
+      operationId: createUser
+      summary: Create a User
+      description: The first onboarding step. Creates a User with the id the client made.
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreateRequest"
+            example:
+              id: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              example:
+                id: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+                created_at: "2026-12-19T10:00:00Z"
+        "409":
+          description: |
+            `already_exists`: this id already has a User. Someone with only a consent record
+            from before consent screens had versions counts as a User too.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlreadyExistsRefusal"
+              example:
+                detail:
+                  code: already_exists
+                  message: "This User already exists"
+                  existing:
+                    id: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+                    created_at: "2026-12-19T10:00:00Z"
+        "422":
+          $ref: "#/components/responses/InvalidEntity"
+
+  /learners:
+    post:
+      operationId: createLearner
+      summary: Create a Learner
+      description: |
+        The third onboarding step. Makes a User who has consented a Learner, under the same
+        id. Without `default_tutor_engine`, the Learner gets the platform's setting
+        (`DEFAULT_TUTOR_ENGINE`, which is `scripted` unless configured).
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LearnerCreateRequest"
+            example:
+              id: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+              default_tutor_engine: scripted
+      responses:
+        "201":
+          description: Learner created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearnerResponse"
+              example:
+                id: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+                default_tutor_engine: scripted
+                created_at: "2026-12-19T10:00:02Z"
+        "403":
+          description: |
+            `consent_required`: this person hasn't consented, or has no User.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+              example:
+                detail:
+                  code: consent_required
+                  message: "A Learner must be a User who has consented"
+        "409":
+          description: |
+            - `already_exists`: this id already has a Learner.
+            - `awaiting_migration`: this person has only a consent record from before consent
+              screens had versions. The migration will create their Learner.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AlreadyExistsRefusal"
+                  - $ref: "#/components/schemas/Refusal"
+              examples:
+                alreadyExists:
+                  value:
+                    detail:
+                      code: already_exists
+                      message: "This Learner already exists"
+                      existing:
+                        id: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+                        default_tutor_engine: scripted
+                        created_at: "2026-12-19T10:00:02Z"
+                awaitingMigration:
+                  value:
+                    detail:
+                      code: awaiting_migration
+                      message: "This person started before Learners existed, and the migration will create theirs"
+        "422":
+          $ref: "#/components/responses/InvalidEntity"
+
+  /learners/{learnerId}/courses:
+    post:
+      operationId: createCourse
+      summary: Start a Learner's Course
+      description: |
+        The last onboarding step. A Learner has one Course, and its Tutor Engine never
+        changes: a repeat that names another engine gets the 409, and the first engine stays.
+        Without `tutor_engine`, the Course gets its Learner's default.
+      tags: [users]
+      parameters:
+        - name: learnerId
+          in: path
+          required: true
+          description: The Learner's id, which is also their User's
+          schema:
+            type: string
+          example: "9f1c2e3a-0b4d-4c8e-9a1f-2b3c4d5e6f70"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CourseCreateRequest"
+            example:
+              id: "c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162"
+      responses:
+        "201":
+          description: Course started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseResponse"
+              example:
+                id: "c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162"
+                tutor_engine: scripted
+                created_at: "2026-12-19T10:00:03Z"
+        "404":
+          description: |
+            `learner_not_found`: no Learner has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+              example:
+                detail:
+                  code: learner_not_found
+                  message: "No Learner has this id"
+        "409":
+          description: |
+            `already_exists`: this Learner already has a Course, whatever id was sent, and
+            `existing` holds it. `existing` is null when the id sent is another Learner's Course.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlreadyExistsRefusal"
+              examples:
+                alreadyExists:
+                  value:
+                    detail:
+                      code: already_exists
+                      message: "This Course already exists"
+                      existing:
+                        id: "c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162"
+                        tutor_engine: scripted
+                        created_at: "2026-12-19T10:00:03Z"
+                idTaken:
+                  value:
+                    detail:
+                      code: already_exists
+                      message: "This id is taken"
+                      existing: null
+        "422":
+          $ref: "#/components/responses/InvalidEntity"
+
   /u/{userId}/status:
     get:
       operationId: getUserStatus
-      summary: Get user profile status
+      summary: Get onboarding and profile status
       description: |
-        Returns whether a learner profile exists for this `user_id` (i.e. whether
-        `sections/user/{user_id}.md` has been written). The frontend uses this to
-        route new users into the setup flow and profiled users into a course session.
+        Returns how far this person is: the onboarding steps still missing, their Course, and
+        whether a learner profile exists (i.e. whether `sections/user/{user_id}.md` has been
+        written). The frontend uses it to complete missing steps, to route new users into the
+        setup flow and profiled users into a course session, and to hold back a Course whose
+        Tutor isn't available. An unknown id is a 200 too, with every step missing.
       tags: [users]
       parameters:
         - $ref: "#/components/parameters/userId"
       responses:
         "200":
-          description: Profile existence flag
+          description: Onboarding steps, Course and profile flag. All three fields are always sent.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserStatusResponse"
-              example:
-                has_profile: false
+              examples:
+                unknown:
+                  summary: Nothing created yet
+                  value:
+                    has_profile: false
+                    onboarding:
+                      missing: [user, consent, learner, course]
+                      awaiting_migration: false
+                    course: null
+                onboarded:
+                  summary: Onboarding done, Setup not completed
+                  value:
+                    has_profile: false
+                    onboarding:
+                      missing: []
+                      awaiting_migration: false
+                    course:
+                      id: "c0a8f1d2-6b3e-4f57-8a9c-1d2e3f405162"
+                      tutor_engine: scripted
+                      tutor_available: true
+                awaitingMigration:
+                  summary: Only a consent record from before versions
+                  value:
+                    has_profile: true
+                    onboarding:
+                      missing: []
+                      awaiting_migration: true
+                    course: null
 
   /u/{userId}/consent:
     get:
       operationId: getConsentStatus
       summary: Get consent status
       description: |
-        Returns whether this learner has a recorded consent record. Checked by the
-        frontend's root page before the UUID→chat redirect: a fresh UUID has never
-        consented, so the consent gate is shown; a returning UUID with a record
+        Returns whether this person has consented, and when they first did. A Consent to any
+        version of the consent screen counts, and so does a record from before versions.
+        Checked by the frontend's root page before the UUID→chat redirect: a fresh UUID has
+        never consented, so the consent gate is shown; a returning UUID that has consented
         skips straight to chat. See the GDPR consent-gate entry in `docs/roadmap.md`
         for the full disclosure copy and rollout context.
       tags: [users]
@@ -152,25 +378,82 @@ paths:
                 consented_at: null
     post:
       operationId: recordConsent
-      summary: Record consent
+      summary: Record a Consent
       description: |
-        Records that this learner has agreed to the consent disclosure, timestamped
-        and keyed to `user_id` — not a localStorage-only flag, so it can be produced
-        as evidence later. Idempotent: re-posting for an already-consented user_id
-        is a no-op that returns the original timestamp.
+        The second onboarding step. Records that this User accepts one version of the consent
+        screen, timestamped and stored server-side — not a localStorage-only flag, so it can
+        be produced as evidence later. A User has one Consent per version: accepting a new
+        version adds a second one, and repeating a version gets the 409 with the first.
       tags: [users]
       parameters:
         - $ref: "#/components/parameters/userId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentCreateRequest"
+            example:
+              id: "5d7e9b10-3c2f-4a68-b1d4-7e8f90a1b2c3"
+              consent_version: "2026-09-17"
       responses:
-        "200":
-          description: Consent recorded (or already existed)
+        "201":
+          description: Consent recorded
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConsentRecordResponse"
+                $ref: "#/components/schemas/ConsentResponse"
               example:
-                status: recorded
-                consented_at: "2026-09-23T08:51:40Z"
+                id: "5d7e9b10-3c2f-4a68-b1d4-7e8f90a1b2c3"
+                consent_version: "2026-09-17"
+                accepted_at: "2026-12-19T10:00:01Z"
+        "404":
+          description: |
+            `user_not_found`: no User has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+              example:
+                detail:
+                  code: user_not_found
+                  message: "No User has this id"
+        "409":
+          description: |
+            - `already_exists`: this User already accepted this version, or already gave the
+              Consent with this id, and `existing` holds it. `existing` is null when the id is
+              another User's Consent.
+            - `consent_predates_versioning`: this person has only a consent record from before
+              consent screens had versions.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AlreadyExistsRefusal"
+                  - $ref: "#/components/schemas/Refusal"
+              examples:
+                alreadyExists:
+                  value:
+                    detail:
+                      code: already_exists
+                      message: "This Consent already exists"
+                      existing:
+                        id: "5d7e9b10-3c2f-4a68-b1d4-7e8f90a1b2c3"
+                        consent_version: "2026-09-17"
+                        accepted_at: "2026-12-19T10:00:01Z"
+                idTaken:
+                  value:
+                    detail:
+                      code: already_exists
+                      message: "This id is taken"
+                      existing: null
+                predatesVersioning:
+                  value:
+                    detail:
+                      code: consent_predates_versioning
+                      message: "This User consented before consent screens had versions"
+        "422":
+          $ref: "#/components/responses/InvalidEntity"
 
   /u/{userId}/conversations:
     get:
@@ -252,6 +535,8 @@ paths:
           $ref: "#/components/responses/ConsentRequired"
         "409":
           $ref: "#/components/responses/ActiveConversationConflict"
+        "501":
+          $ref: "#/components/responses/TutorUnavailable"
         "502":
           $ref: "#/components/responses/UpstreamError"
         "503":
@@ -290,6 +575,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/ConsentRequired"
+        "501":
+          $ref: "#/components/responses/TutorUnavailable"
 
   /u/{userId}/conversations/init-stream:
     post:
@@ -322,6 +609,8 @@ paths:
                 $ref: "#/components/schemas/SSEStream"
         "403":
           $ref: "#/components/responses/ConsentRequired"
+        "501":
+          $ref: "#/components/responses/TutorUnavailable"
 
   /u/{userId}/conversations/{conversationId}:
     post:
@@ -1474,11 +1763,186 @@ components:
 
     UserStatusResponse:
       type: object
-      required: [has_profile]
+      required: [has_profile, onboarding, course]
       properties:
         has_profile:
           type: boolean
           description: True when sections/user/{user_id}.md exists (learner has completed setup)
+        onboarding:
+          type: object
+          required: [missing, awaiting_migration]
+          properties:
+            missing:
+              type: array
+              description: The onboarding steps still to do, in this order
+              items:
+                type: string
+                enum: [user, consent, learner, course]
+            awaiting_migration:
+              type: boolean
+              description: |
+                True for someone with only a consent record from before consent screens had
+                versions, and no Learner. `missing` is then empty: the migration will create
+                the rest, and they can use the Scripted flow meanwhile.
+        course:
+          description: The Learner's one Course, or null if they have none
+          oneOf:
+            - type: object
+              required: [id, tutor_engine, tutor_available]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                tutor_engine:
+                  $ref: "#/components/schemas/TutorEngine"
+                tutor_available:
+                  type: boolean
+                  description: Whether a conversation can start. False for an Agent Course.
+            - type: "null"
+
+    TutorEngine:
+      type: string
+      enum: [scripted, agent]
+      description: How a Course's Tutor is driven
+
+    UserCreateRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID version 4, made by the client
+
+    UserResponse:
+      type: object
+      required: [id, created_at]
+      properties:
+        id:
+          type: string
+          description: A UUID version 4, except for someone from before that rule
+        created_at:
+          type: string
+          format: date-time
+
+    ConsentCreateRequest:
+      type: object
+      required: [id, consent_version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID version 4, made by the client
+        consent_version:
+          type: string
+          minLength: 1
+          description: The version of the consent screen that was accepted
+
+    ConsentResponse:
+      type: object
+      required: [id, consent_version, accepted_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        consent_version:
+          type: string
+        accepted_at:
+          type: string
+          format: date-time
+
+    LearnerCreateRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the User who becomes a Learner
+        default_tutor_engine:
+          description: The engine of this Learner's new Courses. The platform's setting if omitted or null.
+          oneOf:
+            - $ref: "#/components/schemas/TutorEngine"
+            - type: "null"
+
+    LearnerResponse:
+      type: object
+      required: [id, default_tutor_engine, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        default_tutor_engine:
+          $ref: "#/components/schemas/TutorEngine"
+        created_at:
+          type: string
+          format: date-time
+
+    CourseCreateRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID version 4, made by the client
+        tutor_engine:
+          description: The Learner's default if omitted or null. It never changes afterwards.
+          oneOf:
+            - $ref: "#/components/schemas/TutorEngine"
+            - type: "null"
+
+    CourseResponse:
+      type: object
+      required: [id, tutor_engine, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tutor_engine:
+          $ref: "#/components/schemas/TutorEngine"
+        created_at:
+          type: string
+          format: date-time
+
+    Refusal:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: What was refused, for code to read
+            message:
+              type: string
+              description: The same for a person to read
+
+    AlreadyExistsRefusal:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          required: [code, message, existing]
+          properties:
+            code:
+              type: string
+              const: already_exists
+            message:
+              type: string
+            existing:
+              description: |
+                The entity that is already there, shaped as in the 201. Null when the id
+                belongs to someone else.
+              anyOf:
+                - $ref: "#/components/schemas/UserResponse"
+                - $ref: "#/components/schemas/ConsentResponse"
+                - $ref: "#/components/schemas/LearnerResponse"
+                - $ref: "#/components/schemas/CourseResponse"
+                - type: "null"
 
     ConsentStatusResponse:
       type: object
@@ -1486,26 +1950,12 @@ components:
       properties:
         consented:
           type: boolean
-          description: True when a consent record exists for this user_id
+          description: True when this person has accepted any version of the consent screen
         consented_at:
           type: string
           format: date-time
           nullable: true
-          description: When consent was recorded; null when consented is false
-
-    ConsentRecordResponse:
-      type: object
-      required: [status, consented_at]
-      properties:
-        status:
-          type: string
-          example: recorded
-        consented_at:
-          type: string
-          format: date-time
-          description: |
-            When consent was recorded. Recording is idempotent — re-posting for an
-            already-consented user_id returns the original timestamp, not a new one.
+          description: When they first consented (UTC); null when consented is false
 
     SessionSummary:
       type: object
@@ -1864,6 +2314,51 @@ components:
             $ref: "#/components/schemas/ErrorDetail"
           example:
             detail: "Consent required before starting a conversation"
+
+    TutorUnavailable:
+      description: >-
+        `tutor_unavailable`: this person's Course has the Agent engine, whose Tutor
+        doesn't exist yet. Raised before the route body runs, so streaming endpoints
+        return this as a plain JSON 501, not an SSE `done` error event.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Refusal"
+          example:
+            detail:
+              code: tutor_unavailable
+              message: "The Tutor for this Course isn't available yet"
+
+    InvalidEntity:
+      description: |
+        `invalid_id`: the new entity's id isn't a UUID version 4. A missing field, an unknown
+        Tutor Engine or an empty `consent_version` is a 422 too, but there `detail` is the
+        framework's list of validation errors.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/Refusal"
+              - type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: array
+                    items:
+                      type: object
+          examples:
+            invalidId:
+              value:
+                detail:
+                  code: invalid_id
+                  message: "An id must be a UUID version 4"
+            validationError:
+              value:
+                detail:
+                  - type: missing
+                    loc: [body, id]
+                    msg: "Field required"
+                    input: {}
 
     Unauthorized:
       description: >-
