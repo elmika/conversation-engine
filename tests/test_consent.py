@@ -81,6 +81,19 @@ def test_conversation_creation_rejected_without_consent(client, user_id):
     assert r.status_code == 403
 
 
+def test_streamed_conversation_creation_rejected_without_consent(client, user_id):
+    r = client.post(
+        f"/u/{user_id}/conversations/stream",
+        json={"messages": [{"role": "user", "content": "Hi"}]},
+    )
+    assert r.status_code == 403
+
+
+def test_session_opening_rejected_without_consent(client, user_id):
+    r = client.post(f"/u/{user_id}/conversations/init-stream", json={})
+    assert r.status_code == 403
+
+
 def test_conversation_creation_allowed_after_consent(client, user_id):
     _record_consent(client, user_id)
     r = client.post(
