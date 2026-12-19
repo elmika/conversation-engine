@@ -126,6 +126,7 @@ this shape: a port in `ports.py` with a simple default in Chat, a concrete adapt
 |---|---|---|
 | `default_model` | `gpt-4.1` | Model used for conversations |
 | `wrap_up_model` | `gpt-5.6-luna` | Model used to synthesise progress at session end |
+| `default_tutor_engine` | `scripted` | Default Tutor Engine (`scripted` or `agent`) of a Learner whose invite link names none |
 | `max_input_chars` | 32,000 | Input validation guard |
 | `max_output_tokens` | 4,096 | Output cap |
 | `request_timeout_s` | 60 | OpenAI call timeout |
