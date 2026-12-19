@@ -16,6 +16,8 @@ app/
 ├── settings.py        # Pydantic-settings; reads .env
 ├── api/               # HTTP edge (FastAPI), not a layer
 │   ├── routes.py      # Thin routes + Depends providers (the per-request composition root)
+│   ├── onboarding_routes.py  # Creates User, Consent, Learner, Course; consent and user status
+│   ├── dependencies.py  # What both route files use: settings, Identity's and onboarding's services, the gates
 │   ├── schemas.py     # Request/response Pydantic models
 │   └── middleware.py  # Adds request_id, logs endpoint + latency
 │                      # ── Chat: its rings sit at the top of app/ ──
@@ -36,14 +38,18 @@ app/
 │   ├── logging.py     # Structured JSON logging setup
 │   └── persistence/   # SQLite via sync SQLAlchemy: db.py (engine, Base), models.py, repos, UnitOfWork
 ├── identity/          # Identity: Users and their Consents
-│   ├── application/   # consent.py: ConsentRepo port, has_consented()
-│   └── infra/         # models.py (own DeclarativeBase, consent_records), repo_consent.py
+│   ├── domain/        # user.py: User, Consent, and every rule about accepting one
+│   ├── application/   # users.py: UserRepo port, IdentityService
+│   └── infra/         # models.py (own DeclarativeBase: users, consents, the old consent_records), repo_user.py
 └── learning/          # Learning
-    ├── domain/        # Pure rules: session, framing, setup_flow, lesson_flow, objective_guard,
+    ├── domain/        # Pure rules: learner (Learner, Course, TutorEngine), onboarding (missing steps),
+    │                  #   session, framing, setup_flow, lesson_flow, objective_guard,
     │                  #   session_length, closure_continuation, framing_answer_check
-    ├── application/   # flow_orchestrator (the LearningFlowPort adapter), setup_completion,
+    ├── application/   # onboarding (LearnerRepository port, OnboardingService),
+    │                  #   flow_orchestrator (the LearningFlowPort adapter), setup_completion,
     │                  #   session_summary, progress_synthesis, session_repository
-    └── infra/         # summary_snapshot (JSON files under sections/summaries/)
+    └── infra/         # models.py (own DeclarativeBase: learners, courses, learner_courses), repo_learner.py,
+                       #   summary_snapshot (JSON files under sections/summaries/)
 ```
 
 ### Layer model
@@ -78,8 +84,9 @@ step, and the `guard_edits.py` hook before each edit under `app/`):
 
 **A higher layer calls a lower one directly**, through the lower layer's application ring (Learning
 asks Identity whether a User has consented). **A gate on a lower layer stays at the edge**: Chat can't
-know Identity, so the consent check before a conversation is created stays in the API
-(`require_consent`).
+know Identity or Learning, so the two checks before a conversation is created stay in the API
+(`app/api/dependencies.py`): `require_consent` (403), and `require_available_tutor` (501 for an Agent
+Course, whose Tutor doesn't exist yet).
 
 **How Chat reaches Learning without importing it:** through a port in Chat's application ring, same
 pattern as `LLMPort`/`ConversationRepo`. `LearningFlowPort` (`app/application/ports.py`) declares the
@@ -92,7 +99,7 @@ this shape: a port in `ports.py` with a simple default in Chat, a concrete adapt
 
 ### Key design decisions
 
-**Dependency injection via `app.state` + FastAPI `Depends`:** `main.py`'s `lifespan()` is the composition root for process-lifetime infra — it creates `Settings` and wires `app.state.llm` to a `RoutingLLMAdapter` (`OpenAILLMAdapter` + `AnthropicLLMAdapter`, dispatched by the model slug's `provider` in `model_registry.py`). Per-request dependencies (`uow_factory`, `PromptRepo`, `ConversationService`, `LearningFlowOrchestrator`) are built in `api/routes.py` via `Depends(...)` provider functions (`get_uow_factory`, `get_conversation_service`, etc.), since they need a request-scoped DB session. Nothing is constructed inside a use case.
+**Dependency injection via `app.state` + FastAPI `Depends`:** `main.py`'s `lifespan()` is the composition root for process-lifetime infra — it creates `Settings` and wires `app.state.llm` to a `RoutingLLMAdapter` (`OpenAILLMAdapter` + `AnthropicLLMAdapter`, dispatched by the model slug's `provider` in `model_registry.py`). Per-request dependencies (`uow_factory`, `PromptRepo`, `ConversationService`, `LearningFlowOrchestrator`) are built in `api/routes.py` via `Depends(...)` provider functions (`get_uow_factory`, `get_conversation_service`, etc.), since they need a request-scoped DB session. The ones both route files use (`get_settings`, `get_identity_service`, `get_onboarding_service`, and the gates `require_consent` and `require_available_tutor`) are in `api/dependencies.py`. Nothing is constructed inside a use case.
 
 **Ports (Protocols):** `LLMPort`, `ConversationRepo`, `UnitOfWork`, `SlotResolver`, and `LearningFlowPort` in `ports.py` are Python `Protocol` classes. The service layer depends only on these; the test suite injects fakes/mocks.
 

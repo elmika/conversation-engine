@@ -21,7 +21,7 @@ type GateState = "checking" | "trusted" | "not-found";
  * Otherwise userId names a *different* id than the one already stored —
  * e.g. following a direct link to another learner's session, or a typo.
  * Only adopt it (and render children) if it's a known learner (has a
- * profile, or at least one conversation); otherwise show UserNotFound
+ * profile, a Course, or at least one conversation); otherwise show UserNotFound
  * without ever writing to localStorage or rendering children, so a typo
  * can't silently orphan the browser from its real session or spin up a
  * phantom learner under a bogus id.
@@ -56,7 +56,8 @@ export function UserIdGate({
           fetchConversations(userId, 1, 1),
         ]);
         if (cancelled) return;
-        const isKnownUser = status.has_profile || conversations.total > 0;
+        const isKnownUser =
+          status.has_profile || Boolean(status.course?.id) || conversations.total > 0;
         if (isKnownUser) {
           setCurrentUserId(userId);
           setState("trusted");

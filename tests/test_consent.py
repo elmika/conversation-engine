@@ -33,10 +33,17 @@ def client():
 
 @pytest.fixture
 def user_id() -> str:
-    """A fresh, never-before-seen user_id per test — consent_records is not
+    """A fresh, never-before-seen user_id per test — Users and Consents are not
     reset between tests (correctly: consent shouldn't be wiped like
     conversations are), so a shared constant would leak state across tests."""
-    return f"consent-test-{uuid.uuid4()}"
+    return str(uuid.uuid4())
+
+
+def _record_consent(client, user_id):
+    """Create the User, then accept the consent screen. Returns the consent response."""
+    client.post("/users", json={"id": user_id})
+    body = {"id": str(uuid.uuid4()), "consent_version": "2026-09-17"}
+    return client.post(f"/u/{user_id}/consent", json=body)
 
 
 def test_consent_status_false_for_fresh_user(client, user_id):
@@ -46,22 +53,24 @@ def test_consent_status_false_for_fresh_user(client, user_id):
 
 
 def test_record_consent_then_status_true(client, user_id):
-    r = client.post(f"/u/{user_id}/consent")
-    assert r.status_code == 200
+    r = _record_consent(client, user_id)
+    assert r.status_code == 201
     body = r.json()
-    assert body["status"] == "recorded"
-    assert body["consented_at"] is not None
+    assert body["consent_version"] == "2026-09-17"
+    assert body["accepted_at"] is not None
 
     r2 = client.get(f"/u/{user_id}/consent")
     assert r2.status_code == 200
     assert r2.json()["consented"] is True
-    assert r2.json()["consented_at"] == body["consented_at"]
+    assert r2.json()["consented_at"] == body["accepted_at"]
 
 
 def test_recording_consent_twice_is_idempotent(client, user_id):
-    r1 = client.post(f"/u/{user_id}/consent")
-    r2 = client.post(f"/u/{user_id}/consent")
-    assert r1.json()["consented_at"] == r2.json()["consented_at"]
+    r1 = _record_consent(client, user_id)
+    r2 = _record_consent(client, user_id)
+    assert r1.status_code == 201
+    assert r2.status_code == 409
+    assert r2.json()["detail"]["existing"] == r1.json()
 
 
 def test_conversation_creation_rejected_without_consent(client, user_id):
@@ -73,7 +82,7 @@ def test_conversation_creation_rejected_without_consent(client, user_id):
 
 
 def test_conversation_creation_allowed_after_consent(client, user_id):
-    client.post(f"/u/{user_id}/consent")
+    _record_consent(client, user_id)
     r = client.post(
         f"/u/{user_id}/conversations",
         json={"messages": [{"role": "user", "content": "Hi"}]},
@@ -83,6 +92,6 @@ def test_conversation_creation_allowed_after_consent(client, user_id):
 
 def test_consent_is_per_user(client, user_id):
     """Recording consent for one user_id must not grant it to another."""
-    client.post(f"/u/{user_id}/consent")
+    _record_consent(client, user_id)
     r = client.get(f"/u/{user_id}-other/consent")
     assert r.json()["consented"] is False

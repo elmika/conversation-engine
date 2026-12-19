@@ -4,6 +4,9 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 
+/** The version of the text below that a person accepts. Change both together. */
+export const CONSENT_VERSION = "2026-09-17";
+
 interface ConsentScreenProps {
   onContinue: () => void;
   isSubmitting: boolean;
