@@ -56,7 +56,7 @@ learn-with-claude's instructions and commands that the Agent Tutor runs, the sam
 _Avoid_: prompts (those belong to the Scripted Tutor)
 
 **Default Tutor Engine**:
-The Tutor Engine a Learner's new Courses start with: the one their invite link preselects, otherwise the platform default (Agent). The learner never chooses it.
+The Tutor Engine a Learner's new Courses start with: the one their invite link preselects, otherwise the platform default (Scripted until the Agent Tutor exists (#51), then Agent). The learner never chooses it.
 
 **Admin**:
 The person who runs the pilot and can see every learner's conversations and spend.

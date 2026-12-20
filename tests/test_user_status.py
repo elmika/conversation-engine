@@ -37,7 +37,7 @@ def test_status_no_profile(client_with_sections) -> None:
 
     r = client.get(f"/u/{TEST_USER}/status")
     assert r.status_code == 200
-    assert r.json() == {"has_profile": False}
+    assert r.json()["has_profile"] is False
 
 
 def test_status_has_profile(client_with_sections) -> None:
@@ -48,7 +48,7 @@ def test_status_has_profile(client_with_sections) -> None:
 
     r = client.get(f"/u/{TEST_USER}/status")
     assert r.status_code == 200
-    assert r.json() == {"has_profile": True}
+    assert r.json()["has_profile"] is True
 
 
 def test_status_different_users_independent(client_with_sections) -> None:
@@ -58,7 +58,7 @@ def test_status_different_users_independent(client_with_sections) -> None:
     (sections_dir / "user" / "user-with-profile.md").write_text("# Profile")
 
     r_with = client.get("/u/user-with-profile/status")
-    assert r_with.json() == {"has_profile": True}
+    assert r_with.json()["has_profile"] is True
 
     r_without = client.get("/u/user-without-profile/status")
-    assert r_without.json() == {"has_profile": False}
+    assert r_without.json()["has_profile"] is False

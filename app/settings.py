@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     max_retries: int = 2
     retry_backoff_s: float = 1.0
     default_prompt_slug: str = "default"
+    # The platform default: the Tutor Engine of a Learner whose invite link names none. Scripted
+    # until the Agent Tutor exists.
+    default_tutor_engine: Literal["scripted", "agent"] = "scripted"
     # Sync SQLAlchemy engine; we offload DB work to worker threads.
     database_url: str = "sqlite:///./data/chat.db"
 

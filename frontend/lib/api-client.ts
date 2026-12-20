@@ -10,7 +10,6 @@
 
 import { getAdminToken, clearAdminToken } from "./adminToken";
 import type {
-  ConsentRecordResponse,
   ConsentStatus,
   ConversationListResponse,
   ConversationRequest,
@@ -18,6 +17,7 @@ import type {
   EndSessionResponse,
   MessagesResponse,
   ModelsResponse,
+  OnboardingRequest,
   Prompt,
   PromptCreateRequest,
   PromptRenderResponse,
@@ -25,6 +25,7 @@ import type {
   PromptsResponse,
   SessionSummary,
   UsageTodayResponse,
+  UserStatus,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -203,8 +204,18 @@ export async function fetchAdminConversationMessages(
 // User status
 // ---------------------------------------------------------------------------
 
-export async function fetchUserStatus(userId: string): Promise<{ has_profile: boolean }> {
+export async function fetchUserStatus(userId: string): Promise<UserStatus> {
   const res = await fetch(`/api/u/${userId}/status`);
+  return handleResponse(res);
+}
+
+/** Use completeOnboarding (lib/onboarding.ts), which keeps the ids for a retry. */
+export async function postOnboarding(body: OnboardingRequest): Promise<UserStatus> {
+  const res = await fetch("/api/onboarding", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   return handleResponse(res);
 }
 
@@ -214,11 +225,6 @@ export async function fetchUserStatus(userId: string): Promise<{ has_profile: bo
 
 export async function fetchConsentStatus(userId: string): Promise<ConsentStatus> {
   const res = await fetch(`/api/u/${userId}/consent`);
-  return handleResponse(res);
-}
-
-export async function recordConsent(userId: string): Promise<ConsentRecordResponse> {
-  const res = await fetch(`/api/u/${userId}/consent`, { method: "POST" });
   return handleResponse(res);
 }
 

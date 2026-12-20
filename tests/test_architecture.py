@@ -101,8 +101,8 @@ def test_a_higher_layer_may_call_a_lower_one_through_its_application_ring(tree):
 
 
 def test_a_ring_that_does_not_exist_yet_breaks_nothing(tree):
-    """Identity has no domain ring yet: every contract that names one still runs and passes."""
-    assert not (tree / "app/identity/domain").exists()
+    """A layer may lack a ring: every contract that names that ring still runs and passes."""
+    shutil.rmtree(tree / "app/learning/infra")
     proc = _check(tree)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 

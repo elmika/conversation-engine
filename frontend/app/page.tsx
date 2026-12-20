@@ -14,12 +14,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { getOrCreateUserId } from "@/lib/user-id";
-import { fetchConsentStatus, recordConsent } from "@/lib/api-client";
-import { ConsentScreen } from "@/components/ConsentScreen";
+import { fetchConsentStatus } from "@/lib/api-client";
+import { completeOnboarding } from "@/lib/onboarding";
+import { CONSENT_VERSION, ConsentScreen } from "@/components/ConsentScreen";
 
 export default function Home() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [needsConsent, setNeedsConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,6 +31,10 @@ export default function Home() {
   useEffect(() => {
     const id = getOrCreateUserId();
     setUserId(id);
+
+    // Whoever the chat page sent here has a status in the cache from before they accepted. Drop it
+    // now, so that however they leave this page, the chat asks again before it starts anything.
+    queryClient.removeQueries({ queryKey: ["user-status", id] });
 
     fetchConsentStatus(id)
       .then((status) => {
@@ -43,14 +50,19 @@ export default function Home() {
         // on a transient network/server error.
         setNeedsConsent(true);
       });
-  }, [router]);
+  }, [router, queryClient]);
 
   async function handleContinue() {
     if (!userId) return;
     setIsSubmitting(true);
     setError(null);
     try {
-      await recordConsent(userId);
+      const completed = await completeOnboarding(userId, CONSENT_VERSION);
+      // The answer is their fresh status, so the chat needn't read it again. If the chat was opened
+      // meanwhile, a read that is still running must not overwrite it.
+      const statusKey = ["user-status", userId];
+      await queryClient.cancelQueries({ queryKey: statusKey });
+      queryClient.setQueryData(statusKey, completed);
       router.replace(`/u/${userId}/chat`);
     } catch {
       setError("Couldn't save your consent. Please try again.");

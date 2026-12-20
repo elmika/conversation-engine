@@ -115,9 +115,10 @@ running `make up` can get the uvicorn worker killed by the kernel. Uvicorn's `--
 and keeps port 8000 open, so nothing errors and nothing restarts. Fix: `docker compose restart api`.
 Avoid heavy Docker jobs while a `make smoke` run or a live comparison is using the stack. Confirmed
 2026-10-30, when it surfaced as a `make smoke` health-check timeout.
-The same pressure shows up as flaky frontend tests. Vitest cases time out at 15s in unrelated
-components (seen in `PromptDialog`, `ConversationList`) while other containers are busy. Before you
-debug a timeout in code you didn't touch, re-run `make test-frontend` with nothing else heavy running.
-Confirmed 2026-10-31.
+The same pressure shows up as flaky frontend tests, in unrelated components (seen in `PromptDialog`,
+`ConversationList`) while other containers are busy. The cause was `findBy` and `waitFor` giving up after
+their default 1 second, not only Vitest's 15s limit per test: `frontend/tests/setup.ts` now gives them 5s.
+Before you debug a timeout in code you didn't touch, re-run `make test-frontend` with nothing else heavy
+running. Confirmed 2026-10-31, cause corrected 2026-12-20.
 
 **Environment:** Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Copy `frontend/.env.local.example` to `frontend/.env.local` (for local-only dev without Compose). Tests use `DATABASE_URL=sqlite:///:memory:` set in `tests/conftest.py`.

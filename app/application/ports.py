@@ -6,6 +6,14 @@ from types import TracebackType
 from typing import Optional, Protocol, TypedDict
 
 
+class StorageConflict(Exception):
+    """A save clashed with a row stored since the caller last looked, so nothing was saved.
+
+    Repositories raise it without saying what clashed. The service looks again and lets the domain
+    decide, so a lost race gets the same answer as a plain repeat.
+    """
+
+
 class SlotResolver(Protocol):
     """Port for resolving prompt template slot tags to content strings.
 
