@@ -35,6 +35,32 @@ first: Chat, Identity, Learning, School (ADR 0011).
 Mechanical rules are hooks (`.claude/hooks/`, and `scripts/git-hooks/pre-push`, which runs ruff as CI
 does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`.
 
+### Who reviews what
+
+The highest tier that any part of a change touches decides for the whole PR. If you're unsure, go one
+tier up. The PR body names the tier and the reason. The user merges every PR, whatever its tier.
+
+**Tier 1: the user reviews it.** Ask before you start, and the user reads those parts of the diff
+before the merge.
+- **Money:** spend caps, model choice, anything that raises the cost per Session.
+- **Users:** any change to consent code or text, identity, learner data, who can see what.
+- **Production:** deploys, `fly.toml`, production settings.
+- **Credentials:** keys, tokens, `.env`, permissions.
+- **Irreversible:** deleting or migrating stored data, or an API change that breaks callers.
+- **Direction:** a new or changed ADR, a glossary term, scope that the ticket doesn't have.
+- **Rules:** `CLAUDE.md`, hooks, skills, CI, lint limits, layer contracts (new or stricter checks
+  too), and editing, weakening or removing an existing test.
+- **Teaching:** every change under `prompts/`, until scored evals cover it.
+
+**Tier 2: an agent reviewer is enough.** A fresh session that didn't build the change reviews it. The
+user reads the summary, not the diff.
+- New behaviour inside an approved ticket, bug fixes, refactors, new tests.
+- A finding marked "must fix" is fixed, or the user decides.
+
+**Tier 3: green checks are enough.**
+- Typos, comments and docs that change no rule, decision or term.
+- Patch updates of dependencies, if CI is green.
+
 ## Agent skills
 
 ### Issue tracker
