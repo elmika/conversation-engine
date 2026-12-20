@@ -664,9 +664,9 @@ class TestRuffEdited:
         assert "E501" in out["hookSpecificOutput"]["additionalContext"]
 
     def test_other_violation_blocks(self, tmp_path):
-        _, out = _ruff(tmp_path, "a.py", "import os\nprint(undefined_name)\n")
+        _, out = _ruff(tmp_path, "a.py", "import os\ndef f(): ...\ndef f(): ...\n")
         assert out["decision"] == "block"
-        assert "F821" in out["reason"]
+        assert "F811" in out["reason"]
         assert "F401" in out["reason"]
 
     def test_non_python_and_outside_repo_are_ignored(self, tmp_path, tmp_path_factory):
