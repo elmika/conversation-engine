@@ -14,6 +14,11 @@
   Within a turn the count goes on even when the tree changes, or failed fixes could loop forever:
   stop_hook_active stays true for the rest of the turn, also after tool calls (seen live, B5 part
   1b). Green resets it.
+- Sessions that share a checkout: a session ends its turn without tests when every file changed
+  since the last green run was edited by another session and none by this one (record_edit.py keeps
+  the record). This saves time, it guarantees nothing. Only the edit tools are recorded, so another
+  session's shell changes still block whoever stops, and so does any file nobody is recorded for.
+  Without a readable record or a green run to compare with, the gate runs as usual.
 - Every systemMessage (ended red, skipped, timeout) is also written to the log line as
   `message="…"`, because only the user sees it.
 - If Docker isn't running, the gate can't run: the turn ends, with a systemMessage saying so.
@@ -72,6 +77,7 @@ if not root:
 git_dir = Path(git(root, "rev-parse", "--absolute-git-dir"))
 state_path = git_dir / "claude-stop-gate.json"
 log_path = git_dir / "claude-stop-gate.log"
+edits_path = git_dir / "claude-session-edits.jsonl"
 
 try:
     state = json.loads(state_path.read_text())
@@ -104,6 +110,26 @@ def end_turn(targets: set[str], result: str, decision: str, seconds: float, mess
 def save() -> None:
     state_path.write_text(json.dumps(state))
 
+
+def only_others_edits() -> bool:
+    """Every file changed since the last green run was edited by another session, none by this."""
+    session, green = data.get("session_id"), state.get("green_tree")
+    if not session or not green:
+        return False
+    editors: dict[str, set[str]] = {}
+    try:
+        for line in edits_path.read_text().splitlines():
+            editor, path = json.loads(line)
+            editors.setdefault(path, set()).add(editor)
+    except (OSError, ValueError, TypeError):
+        return False
+    changed = git(root, "diff-tree", "-r", "--name-only", green, tree).splitlines()
+    return bool(changed) and all(p in editors and session not in editors[p] for p in changed)
+
+
+if only_others_edits():
+    message = "Stop gate didn't run: the only untested changes are another session's edits."
+    end_turn(set(), "skipped", "allow", 0, message)
 
 if tree == state.get("tree"):
     targets: set[str] = set()  # nothing changed since the last run: reuse its result
@@ -149,8 +175,9 @@ seconds = time.monotonic() - started
 checked = targets or set(state.get("failing", []))
 
 if not failing:
-    state.update(tree=tree, blocks=0)
+    state.update(tree=tree, green_tree=tree, blocks=0)
     save()
+    edits_path.unlink(missing_ok=True)  # tested: later changes need a new record
     log(checked, "pass", "allow", seconds)
     sys.exit(0)
 
