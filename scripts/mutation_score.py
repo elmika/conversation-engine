@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 BAR = 0.85
+BELOW_BAR = 3  # exit code. A crash exits 1, so scripts/mutation.sh can tell the two apart.
 SNAPSHOT = Path(__file__).with_name("mutation_equivalents_snapshot.tsv")
 
 # A log whose presence or text is the behaviour. Its mutants stay in the denominator.
@@ -360,7 +361,7 @@ def main() -> int:  # noqa: C901  # #95
         print(f"  only in snapshot: {mutant_id} ({snapshot[mutant_id]}, now {now_status})")
     for mutant_id in sorted(set(now) - same):
         print(f"  new today: {mutant_id} ({now[mutant_id]})")
-    return 0 if score >= BAR else 1
+    return 0 if score >= BAR else BELOW_BAR
 
 
 if __name__ == "__main__":

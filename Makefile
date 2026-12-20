@@ -26,9 +26,8 @@ test-backend: ## Run backend tests on the working tree (T=tests/test_chat.py for
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
 		$(IMAGE) python -m pytest -q -p no:cacheprovider $(T)
 
-mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it against the 85% bar (scripts/mutation_score.py)
-	docker build -t $(IMAGE) .
-	time docker run --rm $(IMAGE) sh -c 'mutmut run --max-children 4 > /tmp/mutmut-run.log 2>&1 || { tail -40 /tmp/mutmut-run.log; exit 1; }; python scripts/mutation_score.py'
+mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it against the 85% bar; the last line gives the result
+	@IMAGE=$(IMAGE) ./scripts/mutation.sh
 
 test-frontend: ## Run frontend tests (first brings node_modules in line with the lockfile)
 	docker compose run --rm frontend sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm test'
