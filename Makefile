@@ -1,6 +1,11 @@
 .PHONY: e2e hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
 
 IMAGE := conversation-engine
+# What `make lint` checks: tracked files, plus new ones git doesn't ignore.
+LINT_FILES := git ls-files --cached --others --exclude-standard
+# One-off frontend commands. --no-deps: the frontend service depends on api, which would start the
+# development API on the real data/ and leave it running (#74).
+FRONTEND_RUN := docker compose run --rm --no-deps frontend
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -30,13 +35,13 @@ mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it aga
 	@IMAGE=$(IMAGE) ./scripts/mutation.sh
 
 test-frontend: ## Run frontend tests (first brings node_modules in line with the lockfile)
-	docker compose run --rm frontend sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm test'
+	$(FRONTEND_RUN) sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm test'
 
-e2e: ## Run the browser tests (Playwright) on a throwaway stack with a fake LLM; report in e2e-output/
+e2e: ## Run the browser tests (Playwright) on a throwaway stack with a fake LLM; report in e2e-output/; the last line gives the result
 	./scripts/e2e.sh
 
 test-watch: ## Run frontend tests in watch mode
-	docker compose run --rm frontend pnpm test:watch
+	$(FRONTEND_RUN) pnpm test:watch
 
 smoke: ## Live smoke test of the course-session lifecycle (needs `make up` + real OPENAI_API_KEY; makes real LLM calls)
 	python3 scripts/smoke_lesson_lifecycle.py
@@ -62,9 +67,9 @@ check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) a
 	docker build -t $(IMAGE) . -q
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
-lint: ## Run ruff (with fix-it hints), the file-length check and the doc-reference check on the working tree (mounts the repo into the image)
-	git ls-files | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
-	git ls-files | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
+lint: ## Run ruff (with fix-it hints), the file-length check and the doc-reference check on the working tree, new files included (mounts the repo into the image)
+	$(LINT_FILES) | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
+	$(LINT_FILES) | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .

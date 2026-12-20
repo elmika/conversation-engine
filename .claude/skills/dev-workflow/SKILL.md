@@ -43,18 +43,18 @@ them at the helper's own module. This surfaced when extracting `render_instructi
 ```bash
 make test-frontend                                                                 # all tests
 make test-watch                                                                    # watch mode
-docker compose run --rm frontend pnpm test tests/lib/stream-parser.test.ts       # single file
+docker compose run --rm --no-deps frontend pnpm test tests/lib/stream-parser.test.ts       # single file
 ```
 
 **Add a frontend package:**
 ```bash
-docker compose run --rm frontend pnpm add <package>
-docker compose run --rm frontend pnpm add -D <package>
+docker compose run --rm --no-deps frontend pnpm add <package>
+docker compose run --rm --no-deps frontend pnpm add -D <package>
 ```
 
 **Backend lint:**
 ```bash
-make lint
+make lint      # also covers new files git doesn't ignore
 make format
 ```
 

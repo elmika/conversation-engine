@@ -99,15 +99,17 @@ All commands run in Docker — no local Node.js required.
 # Start everything (hot-reload on both frontend and backend)
 docker compose up
 
+# --no-deps: without it, Compose also starts the development API on the real data/
+
 # Run all frontend tests
-docker compose run --rm frontend pnpm exec vitest run
+docker compose run --rm --no-deps frontend pnpm exec vitest run
 
 # Run a single test file
-docker compose run --rm frontend pnpm exec vitest run tests/lib/stream-parser.test.ts
+docker compose run --rm --no-deps frontend pnpm exec vitest run tests/lib/stream-parser.test.ts
 
 # Add a dependency
-docker compose run --rm frontend pnpm add <package>
-docker compose run --rm frontend pnpm add -D <package>
+docker compose run --rm --no-deps frontend pnpm add <package>
+docker compose run --rm --no-deps frontend pnpm add -D <package>
 ```
 
 Environment: copy `frontend/.env.local.example` to `frontend/.env.local` if running the frontend standalone (outside Compose). Compose injects `FASTAPI_URL=http://api:8000` automatically.

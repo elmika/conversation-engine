@@ -10,11 +10,11 @@ Ruff has no file-length rule, so this checks it: a tracked .py file may have at 
 when it came in has a ceiling, its length at the time plus the issue that will split it. It may not
 grow past its ceiling, and when it shrinks, the ceiling must come down with it (a ratchet).
 
-Ruff runs on the whole tree, as before. The length check reads only tracked files, so local and
-CI results match.
+Ruff runs on the whole tree. The length check reads the files git tracks; `make lint` also gives it
+the new ones git doesn't ignore, so a file is checked before its first commit.
 
 Usage: python scripts/lint.py                     (CI, where git is available)
-       git ls-files | python scripts/lint.py --tracked-stdin   (the Docker image `make lint` uses)
+       <list of files> | python scripts/lint.py --tracked-stdin   (`make lint`: the host lists)
        python3 scripts/lint.py --length-only      (the pre-push hook, which runs ruff itself)
 """
 
