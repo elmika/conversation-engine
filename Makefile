@@ -30,8 +30,8 @@ mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it aga
 	docker build -t $(IMAGE) .
 	time docker run --rm $(IMAGE) sh -c 'mutmut run --max-children 4 > /tmp/mutmut-run.log 2>&1 || { tail -40 /tmp/mutmut-run.log; exit 1; }; python scripts/mutation_score.py'
 
-test-frontend: ## Run frontend tests
-	docker compose run --rm frontend pnpm test
+test-frontend: ## Run frontend tests (first brings node_modules in line with the lockfile)
+	docker compose run --rm frontend sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm test'
 
 e2e: ## Run the browser tests (Playwright) on a throwaway stack with a fake LLM; report in e2e-output/
 	./scripts/e2e.sh
