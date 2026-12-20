@@ -7,10 +7,13 @@
 - Scoped: a change only under frontend/ runs `make test-frontend`. Any other change runs
   `make test-backend` (docs/ too: the doc-reference check runs there). A target that failed last
   time is rerun until it passes.
-- Red: block, with the failure tail as the reason. Loop guard: after 3 blocks in a row in one turn,
-  the turn ends with a systemMessage saying it ended red. The counter resets on green, and at the
-  first stop attempt of a new turn (stop_hook_active false). Tool calls between attempts don't
-  reset it: stop_hook_active stays true for the rest of the turn (seen live, B5 part 1b).
+- Red: block, with the failure tail as the reason. Loop guard: after 3 blocks the turn ends with a
+  systemMessage saying it ended red. The blocks count against the working tree, not the turn (#98):
+  a new turn gets its tries back only if the tree has changed since the last red stop. Until then
+  each turn ends with one message and no block, so a tree that is red on purpose costs one line.
+  Within a turn the count goes on even when the tree changes, or failed fixes could loop forever:
+  stop_hook_active stays true for the rest of the turn, also after tool calls (seen live, B5 part
+  1b). Green resets it.
 - Every systemMessage (ended red, skipped, timeout) is also written to the log line as
   `message="…"`, because only the user sees it.
 - If Docker isn't running, the gate can't run: the turn ends, with a systemMessage saying so.
@@ -74,10 +77,11 @@ try:
     state = json.loads(state_path.read_text())
 except (OSError, ValueError):
     state = {}
-if not data.get("stop_hook_active"):
-    state["blocks"] = 0  # a new turn gets its full set of tries
+new_turn = not data.get("stop_hook_active")
 
 tree = tree_of_worktree(root, git_dir)
+if new_turn and tree != state.get("red_tree"):
+    state["blocks"] = 0  # changed since the last red stop: a full set of tries
 base = state.get("tree") or git(root, "rev-parse", "HEAD^{tree}") or EMPTY_TREE
 failing = set(state.get("failing", []))
 
@@ -151,15 +155,13 @@ if not failing:
     sys.exit(0)
 
 names = ", ".join(f"make {t}" for t in sorted(failing))
+state["red_tree"] = tree
 if state.get("blocks", 0) >= MAX_BLOCKS:
     save()
-    end_turn(
-        checked,
-        "fail",
-        "allow-red",
-        seconds,
-        f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red.",
-    )
+    message = f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red."
+    if new_turn:
+        message += " Nothing changed since, so no new attempts until a file does."
+    end_turn(checked, "fail", "allow-red", seconds, message)
 
 state["blocks"] = state.get("blocks", 0) + 1
 save()

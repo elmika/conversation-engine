@@ -591,12 +591,12 @@ def test_stop_gate_ends_red_after_three_blocks(gate):
 
 
 def test_stop_gate_new_turn_gets_its_tries_back(gate):
-    """A turn that ended red doesn't leave the next turn with zero tries."""
     path, _, stop, _, fail = gate
     fail.touch()
     (path / "a.py").write_text("x")
     for i in range(4):
         stop(active=i > 0)  # 3 blocks, then ended red
+    (path / "a.py").write_text("y")  # without a change it gets none: test_stop_gate_blocks.py
     assert stop(active=False)["decision"] == "block"  # first stop of the next turn
     assert stop(active=True)["decision"] == "block"
 

@@ -33,5 +33,6 @@ locally and in CI, then revert and show green. The evidence goes in the PR body.
 
 ## While the plants are in
 
-`make test-backend` is red on purpose, and the Stop gate blocks on it every turn. Say plainly that
-it is still failing and that the plants cause it; there is nothing to fix until the revert.
+`make test-backend` is red on purpose. The Stop gate blocks on it three times, then only prints one
+message per turn until a file changes. Say plainly that it is still failing and that the plants
+cause it; there is nothing to fix until the revert.
