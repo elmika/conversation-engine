@@ -120,5 +120,9 @@ The same pressure shows up as flaky frontend tests, in unrelated components (see
 their default 1 second, not only Vitest's 15s limit per test: `frontend/tests/setup.ts` now gives them 5s.
 Before you debug a timeout in code you didn't touch, re-run `make test-frontend` with nothing else heavy
 running. Confirmed 2026-10-31, cause corrected 2026-12-20.
+Run heavy jobs (`make test`, `make mutation`, `make e2e`) one at a time, and stay in the turn until each
+finishes: ending the turn can start the Stop gate's own test run next to it.
+Keep Docker Desktop's window closed while tests run: it scans all volumes, and slowed the backend
+suite from 70 s to over 270 s (2026-12-20).
 
 **Environment:** Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Copy `frontend/.env.local.example` to `frontend/.env.local` (for local-only dev without Compose). Tests use `DATABASE_URL=sqlite:///:memory:` set in `tests/conftest.py`.

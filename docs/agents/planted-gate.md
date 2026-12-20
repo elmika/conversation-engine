@@ -3,6 +3,18 @@
 A **planted gate** proves a new check works: plant a violation, show the check goes red on it
 locally and in CI, then revert and show green. The evidence goes in the PR body.
 
+Save each proof's command and raw output in `.notes/<branch>/` as it runs: a restart deletes
+scratch folders, and the logs with them.
+
+## A fault in a scratch copy
+
+For a check that a test runs, plant the fault in a copy instead of a commit:
+
+1. Copy the test and the files it reads into a fresh scratch folder.
+2. Make one replacement. If the text isn't found exactly once, stop: the fault didn't apply.
+3. Run the test on the copy, and keep the command and its output.
+4. Also run the copy without a fault, which must pass, so a red run means the fault and not the copy.
+
 ## Steps
 
 1. **Plant.** One violation per check, in throwaway files (a `_planted.py` under `app`, a long
