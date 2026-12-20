@@ -32,6 +32,10 @@ export default function Home() {
     const id = getOrCreateUserId();
     setUserId(id);
 
+    // Whoever the chat page sent here has a status in the cache from before they accepted. Drop it
+    // now, so that however they leave this page, the chat asks again before it starts anything.
+    queryClient.removeQueries({ queryKey: ["user-status", id] });
+
     fetchConsentStatus(id)
       .then((status) => {
         if (status.consented) {
@@ -46,7 +50,7 @@ export default function Home() {
         // on a transient network/server error.
         setNeedsConsent(true);
       });
-  }, [router]);
+  }, [router, queryClient]);
 
   async function handleContinue() {
     if (!userId) return;
@@ -54,8 +58,8 @@ export default function Home() {
     setError(null);
     try {
       const completed = await completeOnboarding(userId, CONSENT_VERSION);
-      // Someone the chat page sent here has a status in the cache from before they accepted.
-      // A read of it that is still running must not overwrite the fresh one.
+      // The answer is their fresh status, so the chat needn't read it again. If the chat was opened
+      // meanwhile, a read that is still running must not overwrite it.
       const statusKey = ["user-status", userId];
       await queryClient.cancelQueries({ queryKey: statusKey });
       queryClient.setQueryData(statusKey, completed);
