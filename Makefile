@@ -31,7 +31,7 @@ test-backend: ## Run backend tests on the working tree (T=tests/test_chat.py for
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
 		$(IMAGE) python -m pytest -q -p no:cacheprovider $(T)
 
-mutation: ## Mutation-test app/learning/ (scope: [tool.mutmut]) and score it against the 85% bar; the last line gives the result
+mutation: ## Mutation-test app/learning/ and app/identity/ (scope: [tool.mutmut]) and score each against the 85% bar; the last line gives the result
 	@IMAGE=$(IMAGE) ./scripts/mutation.sh
 
 test-frontend: ## Run frontend tests (first brings node_modules in line with the lockfile)
