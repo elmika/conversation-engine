@@ -2,6 +2,9 @@
 
 Runs in the test image, from the repo root, after `mutmut run` (see `make mutation`).
 
+Each layer ([tool.mutmut] source_paths in pyproject.toml) has its own score against the same bar,
+so a weak layer can't hide behind a strong one. A layer with no mutants is an error, not a pass.
+
 Decision (Mika), B4 (#75): bar 85%. Score = killed / (total − equivalents). "No tests"
 mutants count as survived, and their count is reported separately (untested code). A log
 mutant is equivalent only when its log is not the behaviour (a pinned log, or a security,
@@ -33,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 BAR = 0.85
+BELOW_BAR = 3  # exit code. A crash exits 1, so scripts/mutation.sh can tell the two apart.
 SNAPSHOT = Path(__file__).with_name("mutation_equivalents_snapshot.tsv")
 
 # A log whose presence or text is the behaviour. Its mutants stay in the denominator.
@@ -311,6 +315,69 @@ def _read_snapshot() -> dict[str, str]:
     return {mutant_id: rule for rule, mutant_id in rows}
 
 
+@dataclass(frozen=True)
+class LayerScore:
+    layer: str  # an entry of source_paths, like "app/learning/"
+    killed: int
+    total: int
+    equivalent: int
+
+    @property
+    def score(self) -> float:
+        return self.killed / (self.total - self.equivalent)
+
+    @property
+    def passes(self) -> bool:
+        return self.score >= BAR
+
+    def __str__(self) -> str:
+        return (
+            f"{self.layer}: {self.killed} / ({self.total} − {self.equivalent} equivalent) = "
+            f"{self.score:.1%} · bar {BAR:.0%}: {'PASS' if self.passes else 'FAIL'}"
+        )
+
+
+def layer_scores(
+    status: dict[str, str], equivalent: set[str], layers: list[str]
+) -> list[LayerScore]:
+    """One score per layer. Raises ValueError for a layer that has nothing to score."""
+    scores = []
+    for layer in layers:
+        package = layer.strip("/").replace("/", ".") + "."
+        ids = {i for i in status if i.startswith(package)}
+        if ids <= equivalent:
+            raise ValueError(f"{layer} has no mutants to score: check source_paths and the run")
+        killed = sum(1 for i in ids if status[i] == "killed")
+        scores.append(LayerScore(layer, killed, len(ids), len(ids & equivalent)))
+    return scores
+
+
+def unscored_functions(source: str) -> list[str]:
+    """Functions mutmut leaves alone because they're decorated (it does mutate a lone
+    staticmethod or classmethod). A layer's score says nothing about them."""
+    return [
+        node.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        if node.decorator_list
+        if [ast.unparse(d) for d in node.decorator_list] not in (["staticmethod"], ["classmethod"])
+    ]
+
+
+def _print_unscored(layer: str) -> None:
+    for path in sorted(Path(layer).rglob("*.py")):
+        names = unscored_functions(path.read_text(encoding="utf-8"))
+        if names:
+            print(f"    not scored (decorated, mutmut skips them): {path}: {', '.join(names)}")
+
+
+def _layers() -> list[str]:
+    import tomllib  # Python 3.11+, like the image
+
+    with Path("pyproject.toml").open("rb") as f:
+        return tomllib.load(f)["tool"]["mutmut"]["source_paths"]
+
+
 def main() -> int:  # noqa: C901  # #95
     status, survivors = _mutmut_results()
     if not status:
@@ -328,11 +395,9 @@ def main() -> int:  # noqa: C901  # #95
         else:
             uncovered.append(mutant)
     equivalent = {i for rule in RULES if rule.equivalent for i in by_rule[rule.name]}
-    score = killed / (total - len(equivalent))
+    scores = layer_scores(status, equivalent, _layers())
 
     print(", ".join(f"{s} {n}" for s, n in sorted(count.items())) + f" · total {total}")
-    print(f"score = {killed} / ({total} − {len(equivalent)} equivalent) = {score:.1%}", end="")
-    print(f" · bar {BAR:.0%}: {'PASS' if score >= BAR else 'FAIL'}")
     print(f"raw = {killed} / {total} = {killed / total:.1%}")
     print(f"no tests (untested code, counted as survived): {count.get('no tests', 0)}")
     for mutant_id in sorted(i for i, s in status.items() if s == "no tests"):
@@ -360,7 +425,12 @@ def main() -> int:  # noqa: C901  # #95
         print(f"  only in snapshot: {mutant_id} ({snapshot[mutant_id]}, now {now_status})")
     for mutant_id in sorted(set(now) - same):
         print(f"  new today: {mutant_id} ({now[mutant_id]})")
-    return 0 if score >= BAR else 1
+
+    print("\nscore per layer:")
+    for layer_score in scores:
+        print(f"  {layer_score}")
+        _print_unscored(layer_score.layer)
+    return 0 if all(s.passes for s in scores) else BELOW_BAR
 
 
 if __name__ == "__main__":

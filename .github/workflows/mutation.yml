@@ -1,0 +1,42 @@
+# Mutation testing: `make mutation`, with one score per layer against the 85% bar. Red means a
+# layer is below the bar, or the run crashed. The run's error annotation and the log's last line
+# say which.
+# It's not a PR check: it takes too long, so it runs after the merge.
+#
+# When it runs:
+# - after each push to factory-setup;
+# - nightly and by hand. GitHub reads both triggers from the default branch only, so they start
+#   once this file is on main. The nightly run then tests main, not factory-setup.
+#
+# No secrets and no real model calls: the tests use a fake LLM and the container gets no API key.
+# Actions are pinned to full commit SHAs, as in ci.yml.
+
+name: Mutation testing
+
+on:
+  push:
+    branches: [factory-setup]
+  schedule:
+    - cron: "23 3 * * *" # UTC
+  workflow_dispatch:
+
+# A newer push replaces the run in progress: only the latest code's score matters.
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Mutation testing (make mutation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mutation testing
+        run: make mutation

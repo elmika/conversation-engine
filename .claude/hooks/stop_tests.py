@@ -7,10 +7,18 @@
 - Scoped: a change only under frontend/ runs `make test-frontend`. Any other change runs
   `make test-backend` (docs/ too: the doc-reference check runs there). A target that failed last
   time is rerun until it passes.
-- Red: block, with the failure tail as the reason. Loop guard: after 3 blocks in a row in one turn,
-  the turn ends with a systemMessage saying it ended red. The counter resets on green, and at the
-  first stop attempt of a new turn (stop_hook_active false). Tool calls between attempts don't
-  reset it: stop_hook_active stays true for the rest of the turn (seen live, B5 part 1b).
+- Red: block, with the failure tail as the reason. Loop guard: after 3 blocks the turn ends with a
+  systemMessage saying it ended red. The blocks count against the working tree, not the turn (#98):
+  a new turn gets its tries back only if the tree has changed since the last red stop. Until then
+  each turn ends with one message and no block, so a tree that is red on purpose costs one line.
+  Within a turn the count goes on even when the tree changes, or failed fixes could loop forever:
+  stop_hook_active stays true for the rest of the turn, also after tool calls (seen live, B5 part
+  1b). Green resets it.
+- Sessions that share a checkout: a session ends its turn without tests when every file changed
+  since the last green run was edited by another session and none by this one (record_edit.py keeps
+  the record). This saves time, it guarantees nothing. Only the edit tools are recorded, so another
+  session's shell changes still block whoever stops, and so does any file nobody is recorded for.
+  Without a readable record or a green run to compare with, the gate runs as usual.
 - Every systemMessage (ended red, skipped, timeout) is also written to the log line as
   `message="…"`, because only the user sees it.
 - If Docker isn't running, the gate can't run: the turn ends, with a systemMessage saying so.
@@ -69,15 +77,17 @@ if not root:
 git_dir = Path(git(root, "rev-parse", "--absolute-git-dir"))
 state_path = git_dir / "claude-stop-gate.json"
 log_path = git_dir / "claude-stop-gate.log"
+edits_path = git_dir / "claude-session-edits.jsonl"
 
 try:
     state = json.loads(state_path.read_text())
 except (OSError, ValueError):
     state = {}
-if not data.get("stop_hook_active"):
-    state["blocks"] = 0  # a new turn gets its full set of tries
+new_turn = not data.get("stop_hook_active")
 
 tree = tree_of_worktree(root, git_dir)
+if new_turn and tree != state.get("red_tree"):
+    state["blocks"] = 0  # changed since the last red stop: a full set of tries
 base = state.get("tree") or git(root, "rev-parse", "HEAD^{tree}") or EMPTY_TREE
 failing = set(state.get("failing", []))
 
@@ -100,6 +110,26 @@ def end_turn(targets: set[str], result: str, decision: str, seconds: float, mess
 def save() -> None:
     state_path.write_text(json.dumps(state))
 
+
+def only_others_edits() -> bool:
+    """Every file changed since the last green run was edited by another session, none by this."""
+    session, green = data.get("session_id"), state.get("green_tree")
+    if not session or not green:
+        return False
+    editors: dict[str, set[str]] = {}
+    try:
+        for line in edits_path.read_text().splitlines():
+            editor, path = json.loads(line)
+            editors.setdefault(path, set()).add(editor)
+    except (OSError, ValueError, TypeError):
+        return False
+    changed = git(root, "diff-tree", "-r", "--name-only", green, tree).splitlines()
+    return bool(changed) and all(p in editors and session not in editors[p] for p in changed)
+
+
+if only_others_edits():
+    message = "Stop gate didn't run: the only untested changes are another session's edits."
+    end_turn(set(), "skipped", "allow", 0, message)
 
 if tree == state.get("tree"):
     targets: set[str] = set()  # nothing changed since the last run: reuse its result
@@ -145,21 +175,20 @@ seconds = time.monotonic() - started
 checked = targets or set(state.get("failing", []))
 
 if not failing:
-    state.update(tree=tree, blocks=0)
+    state.update(tree=tree, green_tree=tree, blocks=0)
     save()
+    edits_path.unlink(missing_ok=True)  # tested: later changes need a new record
     log(checked, "pass", "allow", seconds)
     sys.exit(0)
 
 names = ", ".join(f"make {t}" for t in sorted(failing))
+state["red_tree"] = tree
 if state.get("blocks", 0) >= MAX_BLOCKS:
     save()
-    end_turn(
-        checked,
-        "fail",
-        "allow-red",
-        seconds,
-        f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red.",
-    )
+    message = f"{names} still failing after {MAX_BLOCKS} attempts; turn ended red."
+    if new_turn:
+        message += " Nothing changed since, so no new attempts until a file does."
+    end_turn(checked, "fail", "allow-red", seconds, message)
 
 state["blocks"] = state.get("blocks", 0) + 1
 save()

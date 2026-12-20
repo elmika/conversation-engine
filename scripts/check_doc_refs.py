@@ -9,12 +9,14 @@ Moving or deleting a file silently strands every pointer to it. This catches thr
   `docs/adr/` (an ADR records a move by naming the old path) and `docs/roadmap.md` (its done
   items describe the tree as it was);
 - a relative `[text](target.md)` link inside a Markdown file (resolved from that file).
-A file is scanned, and a target passes, only if git tracks it, so local and CI results match.
+A file is scanned, and a target passes, only if git tracks it. `make lint` also counts new files
+git doesn't ignore as tracked, so a doc is checked before its first commit. A link to a file you
+then forget to commit passes there; CI and the pre-push hook catch it.
 
 Stdlib only, so CI can run it without installing the project.
 Usage: python3 scripts/check_doc_refs.py
-       git ls-files | python scripts/check_doc_refs.py --tracked-stdin   (where git is missing,
-       e.g. the Docker image `make lint` uses: the host supplies the tracked list)
+       <list of files> | python scripts/check_doc_refs.py --tracked-stdin   (`make lint`: the
+       host supplies the list)
 """
 
 from __future__ import annotations

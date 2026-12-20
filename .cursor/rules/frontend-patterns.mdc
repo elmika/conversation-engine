@@ -14,9 +14,9 @@ No local Node.js. All commands run in Docker:
 
 ```bash
 docker compose up                                          # dev server (hot-reload)
-docker compose run --rm frontend pnpm test                 # run all tests
-docker compose run --rm frontend pnpm add <pkg>            # add a dependency
-docker compose run --rm frontend pnpm add -D <pkg>         # add a dev dependency
+docker compose run --rm --no-deps frontend pnpm test          # run all tests
+docker compose run --rm --no-deps frontend pnpm add <pkg>     # add a dependency
+docker compose run --rm --no-deps frontend pnpm add -D <pkg>  # add a dev dependency
 ```
 
 ## Stack

@@ -4,9 +4,10 @@
 - `ruff format` is applied to the file: it's deterministic, and CI's `ruff format --check` wants it.
 - `ruff check` runs without --fix. An autofix mid-way through a multi-edit change can delete an
   import the next edit needs.
-- F401/F841 (unused import or variable) and E501 (line too long) are reported as context only,
-  because they're often transient until the next edit. The Stop gate and CI still catch real
-  leftovers.
+- F401/F841 (unused import or variable), F821 (undefined name) and E501 (line too long) are
+  reported as context only, because they're often transient until the next edit: the import or the
+  definition comes next. CI catches every real leftover, and the Stop gate an undefined name
+  (tests/test_undefined_names.py).
   Any other violation blocks, which sends it back to the agent.
 
 Ruff is the venv's `ruff` when it's on PATH (image, CI), else `uvx ruff@<uv.lock version>`
@@ -21,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SOFT = {"F401", "F841", "E501"}
+SOFT = {"F401", "F821", "F841", "E501"}
 
 
 def out(payload: dict) -> None:
@@ -88,6 +89,6 @@ if len(soft) < len(lines):
         pass
     out({"decision": "block", "reason": reason})
 context(
-    "ruff (context only, may resolve with your next edit; the Stop gate and CI check it):\n"
+    "ruff (context only, may resolve with your next edit; `make lint` and CI fail on it):\n"
     + "\n".join(soft)
 )

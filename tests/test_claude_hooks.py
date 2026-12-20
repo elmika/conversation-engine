@@ -591,12 +591,12 @@ def test_stop_gate_ends_red_after_three_blocks(gate):
 
 
 def test_stop_gate_new_turn_gets_its_tries_back(gate):
-    """A turn that ended red doesn't leave the next turn with zero tries."""
     path, _, stop, _, fail = gate
     fail.touch()
     (path / "a.py").write_text("x")
     for i in range(4):
         stop(active=i > 0)  # 3 blocks, then ended red
+    (path / "a.py").write_text("y")  # without a change it gets none: test_stop_gate_blocks.py
     assert stop(active=False)["decision"] == "block"  # first stop of the next turn
     assert stop(active=True)["decision"] == "block"
 
@@ -664,9 +664,9 @@ class TestRuffEdited:
         assert "E501" in out["hookSpecificOutput"]["additionalContext"]
 
     def test_other_violation_blocks(self, tmp_path):
-        _, out = _ruff(tmp_path, "a.py", "import os\nprint(undefined_name)\n")
+        _, out = _ruff(tmp_path, "a.py", "import os\ndef f(): ...\ndef f(): ...\n")
         assert out["decision"] == "block"
-        assert "F821" in out["reason"]
+        assert "F811" in out["reason"]
         assert "F401" in out["reason"]
 
     def test_non_python_and_outside_repo_are_ignored(self, tmp_path, tmp_path_factory):

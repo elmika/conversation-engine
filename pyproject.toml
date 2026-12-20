@@ -40,12 +40,23 @@ packages = ["app"]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
-# Mutation testing (`make mutation`, runs inside the test image). Scope: the learning module.
-# The rest of app/ and what the tests read (prompts/, scripts/, e2e/) are copied unmutated into
-# mutants/.
+# Mutation testing (`make mutation`, runs inside the test image). Scope: the Learning and Identity
+# layers, each scored on its own (scripts/mutation_score.py). The rest of app/ and what the tests
+# read (prompts/, scripts/, e2e/) are copied unmutated into mutants/.
+# mutmut skips decorated functions. So Identity's score says nothing about the three properties
+# that hold the consent check: User.consent_standing, has_consented and consented_at
+# (app/identity/domain/user.py). tests/test_user.py covers them.
 [tool.mutmut]
-source_paths = ["app/learning/"]
+source_paths = ["app/learning/", "app/identity/"]
 also_copy = ["app/", "prompts/", "scripts/", "e2e/"]
+# These test the repo's tooling, so they can't kill a mutant in app/. The first two need
+# .claude/hooks/, which the image doesn't have (#109), and mutmut stops at the first test file it
+# can't import. The third would run ruff over mutmut's generated code.
+pytest_add_cli_args = [
+    "--ignore=tests/test_lint.py",
+    "--ignore=tests/test_architecture.py",
+    "--ignore=tests/test_undefined_names.py",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
