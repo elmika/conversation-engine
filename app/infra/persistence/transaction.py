@@ -6,9 +6,9 @@ Identity's and Learning's repositories use it too, the one piece of Chat's infra
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime, timezone
+from types import TracebackType
+from typing import Literal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,20 +16,34 @@ from sqlalchemy.orm import Session
 from app.application.ports import StorageConflict
 
 
-@contextmanager
-def transaction(session: Session) -> Iterator[Session]:
+# A class, not a @contextmanager function: mutmut skips decorated functions, and this is the
+# path a lost race takes. It keeps a function's name, so callers read `with transaction(...)`.
+class transaction:
     """End the transaction whatever happens. Saves commit first.
 
     Reads must end theirs too: every transaction here holds SQLite's write lock (BEGIN
     IMMEDIATE, app/infra/persistence/db.py), and the session can live as long as the request.
     A save that clashes with a stored row raises StorageConflict.
     """
-    try:
-        yield session
-    except IntegrityError as e:
-        raise StorageConflict from e
-    finally:
-        session.rollback()
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def __enter__(self) -> Session:
+        return self._session
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> Literal[False]:
+        try:
+            if isinstance(exc, IntegrityError):
+                raise StorageConflict from exc
+        finally:
+            self._session.rollback()
+        return False
 
 
 def as_utc(stored: datetime) -> datetime:
