@@ -203,10 +203,16 @@ max-statements = 50
 # File length, checked by scripts/lint.py (ruff has no rule for it). A file over max-lines is
 # allowed only with a ceiling: its length when the limit came in, plus the issue that will split
 # it. It may not grow past the ceiling, and when it shrinks, the ceiling must come down to match.
+# frontend-max-lines covers tracked frontend .ts/.tsx files, tests included (BR-3).
 [tool.lint-limits]
 max-lines = 500
+frontend-max-lines = 300
 
 [tool.lint-limits.ceilings]
 "app/api/routes.py" = { lines = 1645, issue = 67 }
 "app/application/services.py" = { lines = 671, issue = 93 }
 "tests/test_claude_hooks.py" = { lines = 692, issue = 91 }
+"frontend/components/chat/ChatShell.tsx" = { lines = 492, issue = 129 }
+"frontend/hooks/useStreamingChat.ts" = { lines = 365, issue = 129 }
+"frontend/lib/api-client.ts" = { lines = 398, issue = 129 }
+"frontend/tests/components/ChatShell.test.tsx" = { lines = 313, issue = 129 }

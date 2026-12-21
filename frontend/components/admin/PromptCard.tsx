@@ -21,6 +21,7 @@ interface PromptCardProps {
   onDelete?: (prompt: Prompt) => void;
 }
 
+// eslint-disable-next-line complexity, max-lines-per-function -- #129
 export function PromptCard({ prompt, onEdit, onDuplicate, onDelete }: PromptCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);

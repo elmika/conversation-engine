@@ -382,7 +382,7 @@ if commit_at is not None:
             )
         except content_rules.RulesDidNotRun as exc:
             notes.append(
-                f"The layer check didn't run on {rel} at commit ({exc}). Run `make check-layers`."
+                f"The {exc.check} check didn't run on {rel} at commit ({exc}). Run `{exc.command}`."
             )
             continue
         if reason:

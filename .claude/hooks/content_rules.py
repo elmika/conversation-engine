@@ -8,6 +8,8 @@ shell, `ruff --fix`, `git mv` plus a rewrite, the ruff PostToolUse hook) is chec
 - Layer rules: the contracts in pyproject.toml, through layer_rules.py (beside this file), which
   `make check-layers` also uses, so the hooks and the check can't drift apart.
 - Streaming scroll rule: never `behavior: "smooth"` in the frontend (checked on added text only).
+- Frontend rules: no API client import or `fetch(` in a component, and the file-length limit,
+  through frontend_rules.py (beside this file), which reads the same exemptions ESLint does.
 """
 
 import re
@@ -35,7 +37,15 @@ def applies_to(rel: str) -> bool:
 
 
 class RulesDidNotRun(Exception):
-    """The layer check crashed or couldn't load: the caller lets the change through and says so."""
+    """A check crashed or couldn't load: the caller lets the change through and says so.
+
+    `check` names it and `command` is what the user runs instead, for the caller's message.
+    """
+
+    def __init__(self, detail: str, check: str = "layer", command: str = "make check-layers"):
+        super().__init__(detail)
+        self.check = check
+        self.command = command
 
 
 def check(root: Path, rel: str, text: str, added: str) -> str | None:
@@ -51,9 +61,20 @@ def check(root: Path, rel: str, text: str, added: str) -> str | None:
         return SECTIONS
     if top == "app" and path.suffix == ".py":
         return _layers(root, rel, text)
-    if top == "frontend" and path.suffix in (".ts", ".tsx") and SMOOTH.search(added):
-        return SMOOTH_REASON
+    if top == "frontend" and path.suffix in (".ts", ".tsx"):
+        if SMOOTH.search(added):
+            return SMOOTH_REASON
+        return _frontend(root, rel, text)
     return None
+
+
+def _frontend(root: Path, rel: str, text: str) -> str | None:
+    try:
+        import frontend_rules  # this hook's own directory, never an agent-editable file
+
+        return frontend_rules.check(root, rel, text)
+    except Exception as exc:
+        raise RulesDidNotRun(f"{type(exc).__name__}: {exc}", "frontend", "make lint") from exc
 
 
 def _layers(root: Path, rel: str, text: str) -> str | None:
