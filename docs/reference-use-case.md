@@ -94,6 +94,7 @@ def attempt() -> Learner:
     self._learners.add(learner)
     return learner
 
+
 return settle_conflict(attempt)
 ```
 
