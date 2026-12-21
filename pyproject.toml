@@ -118,6 +118,28 @@ type = "forbidden"
 source_modules = ["app.identity"]
 forbidden_modules = ["app.infra"]
 
+# Routes stay thin (ADR 0011): they call an application service and never touch an adapter.
+# Adapters are wired in app/main.py and app/api/dependencies.py. The ignore_imports are today's
+# imports, frozen by tests/test_route_contract.py: move them behind a service, never add one.
+[[tool.importlinter.contracts]]
+id = "route-infra"
+name = "A route module never imports infra"
+type = "forbidden"
+source_modules = ["app.api.routes", "app.api.onboarding_routes"]
+forbidden_modules = ["app.infra", "app.*.infra"]
+allow_indirect_imports = true   # routes -> dependencies -> infra is the wiring, by design
+# A copy of app/ without a ring (tests/test_architecture.py) leaves a line unmatched: warn, not
+# fail. tests/test_route_contract.py fails instead when a line matches no import in its route.
+unmatched_ignore_imports_alerting = "warn"
+ignore_imports = [
+    "app.api.routes -> app.infra.persistence.db",
+    "app.api.routes -> app.infra.persistence.repo_prompt",
+    "app.api.routes -> app.infra.persistence.unit_of_work",
+    "app.api.routes -> app.infra.slot_resolver_files",
+    "app.api.routes -> app.learning.infra.summary_snapshot",
+    "app.api.onboarding_routes -> app.infra.slot_resolver_files",
+]
+
 [[tool.importlinter.contracts]]
 id = "pure-domain"
 name = "Domain rings import no framework and do no IO"

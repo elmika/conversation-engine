@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LAYER_MODEL = """\
 Layer model (ADR 0011). Four layers, lowest last; a layer may import itself and the layers below
 it, never the ones above:
-  API edge  app/api/, app/main.py         HTTP, and the only place adapters are wired
+  API edge  app/api/, app/main.py         HTTP; adapters are wired only in app/main.py and
+                                          app/api/dependencies.py
   Learning  app/learning/                 Learner, Course, Session, Setup, Tutor Engines
   Identity  app/identity/                 the User behind an owner id, and their Consents
   Chat      app/domain/, app/application/, app/infra/
@@ -38,8 +39,8 @@ imports only domain rings."""
 
 _LOWER_INFRA = (
     "Import the lower layer's application ring instead (a port or a service). If you need its "
-    "concrete adapter, take the port as a parameter and wire the adapter in app/main.py or a route "
-    "dependency in app/api/routes.py."
+    "concrete adapter, take the port as a parameter and wire the adapter in app/main.py or a "
+    "Depends provider in app/api/dependencies.py."
 )
 
 FIXES = {
@@ -47,7 +48,7 @@ FIXES = {
         "Move the code down to the layer that needs it, or declare a port (a Protocol) in the "
         "lower layer's application ring (Chat's is app/application/ports.py) with a simple "
         "default there, implement it in the higher layer, and wire it in app/main.py or "
-        "app/api/routes.py."
+        "app/api/dependencies.py."
     ),
     "rings": (
         "Move the code to the ring it belongs in, or invert the import: declare a port (a "
@@ -57,7 +58,11 @@ FIXES = {
     "chat-rings": (
         "Same rule in Chat, whose rings are app/domain/, app/application/ and app/infra/: declare "
         "a port in app/application/ports.py, implement it in app/infra/, wire it in app/main.py or "
-        "app/api/routes.py."
+        "app/api/dependencies.py."
+    ),
+    "route-infra": (
+        "Call an application service instead. If the route needs an adapter, add a Depends "
+        "provider in app/api/dependencies.py that builds it, and take the service as a parameter."
     ),
     "learning-lower-infra": _LOWER_INFRA,
     "identity-lower-infra": _LOWER_INFRA,
@@ -88,10 +93,26 @@ def load_contracts(root: Path = ROOT) -> list[dict]:
     return config["tool"]["importlinter"]["contracts"]
 
 
+def _regex(pattern: str) -> str:
+    """import-linter's wildcards: `*` stands for one path segment, `**` for one or more."""
+    escaped = re.escape(pattern).replace(r"\*\*", "\0").replace(r"\*", r"[^.]+")
+    return escaped.replace("\0", r"[^.]+(?:\.[^.]+)*")
+
+
 def _matches(module: str, pattern: str) -> bool:
-    """True if `module` is `pattern` or sits under it. `*` stands for one path segment."""
-    regex = re.escape(pattern).replace(r"\*", r"[^.]+")
-    return re.fullmatch(rf"{regex}(\..+)?", module) is not None
+    """True if `module` is `pattern` or sits under it."""
+    return re.fullmatch(rf"{_regex(pattern)}(\..+)?", module) is not None
+
+
+def _ignored(importer: str, candidates: list[str], contract: dict) -> bool:
+    """True if the import is one of the contract's `ignore_imports` ("importer -> imported")."""
+    for entry in contract.get("ignore_imports", []):
+        left, _, right = (part.strip() for part in entry.partition("->"))
+        if re.fullmatch(_regex(left), importer) and any(
+            re.fullmatch(_regex(right), m) for m in candidates
+        ):
+            return True
+    return False
 
 
 def _index_in(module: str, contract: dict, container: str | None) -> int | None:
@@ -146,6 +167,8 @@ def bad_imports(rel: str, source: str, contracts: list[dict]) -> list[tuple[int,
     bad: list[tuple[int, str, str]] = []
     for line, candidates in imports:
         for contract in contracts:
+            if _ignored(importer, candidates, contract):
+                continue
             if contract["type"] == "layers":
                 for container, own in _positions(importer, contract):
                     layers = [_index_in(m, contract, container) for m in candidates]

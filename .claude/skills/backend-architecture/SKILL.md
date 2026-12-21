@@ -15,9 +15,9 @@ app/
 ├── main.py            # Entrypoint and composition root: wires infra, injects into app.state via lifespan
 ├── settings.py        # Pydantic-settings; reads .env
 ├── api/               # HTTP edge (FastAPI), not a layer
-│   ├── routes.py      # Thin routes + Depends providers (the per-request composition root)
+│   ├── routes.py      # Thin routes; still holds some Depends providers (recorded exemptions, below)
 │   ├── onboarding_routes.py  # Creates User, Consent, Learner, Course; consent and user status
-│   ├── dependencies.py  # What both route files use: settings, Identity's and onboarding's services, the gates
+│   ├── dependencies.py  # The per-request composition root: Depends providers, settings, services, the gates
 │   ├── schemas.py     # Request/response Pydantic models
 │   └── middleware.py  # Adds request_id, logs endpoint + latency
 │                      # ── Chat: its rings sit at the top of app/ ──
@@ -77,7 +77,11 @@ step, and the `guard_edits.py` hook before each edit under `app/`):
 - A lower layer never imports a higher one (API edge → Learning → Identity → Chat).
 - A ring never imports an outer ring of its own layer.
 - A layer imports a lower layer's `domain` and `application`, never its `infra`. Concrete adapters
-  are wired in `main.py` or a route dependency.
+  are wired in `app/main.py` or a `Depends` provider in `app/api/dependencies.py`.
+- A route module (`app/api/*routes*.py`) imports no layer's `infra` (`route-infra`): it takes an
+  application service as a `Depends` parameter. Its `ignore_imports` are the imports `routes.py` and
+  `onboarding_routes.py` had when the contract came in, frozen by `tests/test_route_contract.py`;
+  a new route file goes into its `source_modules`.
 - Every `domain` ring imports no framework and does no IO, and imports only `domain` rings.
 - Every file under `app/` sits in a known folder (in Identity and Learning: inside a ring), and every
   folder has an `__init__.py` (import-linter silently skips one without).
@@ -91,7 +95,8 @@ Course, whose Tutor doesn't exist yet).
 **How Chat reaches Learning without importing it:** through a port in Chat's application ring, same
 pattern as `LLMPort`/`ConversationRepo`. `LearningFlowPort` (`app/application/ports.py`) declares the
 seam; `LearningFlowOrchestrator` (`app/learning/application/flow_orchestrator.py`) implements it;
-`routes.py` wires the concrete adapter into `ConversationService`'s constructor. `NullLearningFlow`
+`get_conversation_service` (today in `routes.py`, a recorded exemption) wires the concrete adapter
+into `ConversationService`'s constructor. `NullLearningFlow`
 (`ports.py`) is Chat's own default (every conversation is a flat, phase-less prompt), the same
 guarantee `FileSlotResolver` gives `SlotResolver`. `tests/test_null_learning_flow.py` boots Chat with
 only those defaults and holds a conversation. Every new hook from a higher layer into Chat follows
@@ -99,7 +104,7 @@ this shape: a port in `ports.py` with a simple default in Chat, a concrete adapt
 
 ### Key design decisions
 
-**Dependency injection via `app.state` + FastAPI `Depends`:** `main.py`'s `lifespan()` is the composition root for process-lifetime infra — it creates `Settings` and wires `app.state.llm` to a `RoutingLLMAdapter` (`OpenAILLMAdapter` + `AnthropicLLMAdapter`, dispatched by the model slug's `provider` in `model_registry.py`). Per-request dependencies (`uow_factory`, `PromptRepo`, `ConversationService`, `LearningFlowOrchestrator`) are built in `api/routes.py` via `Depends(...)` provider functions (`get_uow_factory`, `get_conversation_service`, etc.), since they need a request-scoped DB session. The ones both route files use (`get_settings`, `get_identity_service`, `get_onboarding_service`, and the gates `require_consent` and `require_available_tutor`) are in `api/dependencies.py`. Nothing is constructed inside a use case.
+**Dependency injection via `app.state` + FastAPI `Depends`:** `main.py`'s `lifespan()` is the composition root for process-lifetime infra — it creates `Settings` and wires `app.state.llm` to a `RoutingLLMAdapter` (`OpenAILLMAdapter` + `AnthropicLLMAdapter`, dispatched by the model slug's `provider` in `model_registry.py`). Per-request dependencies are built by `Depends(...)` provider functions, since they need a request-scoped DB session. `api/dependencies.py` is the per-request composition root: `get_settings`, `get_identity_service`, `get_onboarding_service`, and the gates `require_consent` and `require_available_tutor`. A new provider goes there. The providers still in `api/routes.py` (`get_uow_factory`, `get_conversation_service` and the others that build `uow_factory`, `PromptRepo`, `ConversationService` and `LearningFlowOrchestrator`) are recorded exemptions of the `route-infra` contract, not a pattern to copy. Nothing is constructed inside a use case.
 
 **Ports (Protocols):** `LLMPort`, `ConversationRepo`, `UnitOfWork`, `SlotResolver`, and `LearningFlowPort` in `ports.py` are Python `Protocol` classes. The service layer depends only on these; the test suite injects fakes/mocks.
 
