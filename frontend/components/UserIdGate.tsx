@@ -42,6 +42,7 @@ export function UserIdGate({
     let cancelled = false;
     setState("checking");
 
+    // eslint-disable-next-line complexity -- #129
     async function resolve() {
       const stored = getStoredUserId();
       if (!stored || stored === userId) {

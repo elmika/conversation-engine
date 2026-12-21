@@ -25,6 +25,7 @@ interface ConversationListItemProps {
   showDelete?: boolean;
 }
 
+// eslint-disable-next-line complexity -- #129
 export function ConversationListItem({
   userId,
   conversation,

@@ -31,6 +31,7 @@ interface ChatShellProps {
   conversationId?: string;
 }
 
+// eslint-disable-next-line complexity, max-lines-per-function -- #129
 export function ChatShell({ userId, conversationId }: ChatShellProps) {
   const router = useRouter();
   const { isSidebarOpen, toggleSidebar, enterToSend, toggleEnterToSend } = useChatStore();
@@ -290,6 +291,7 @@ export function ChatShell({ userId, conversationId }: ChatShellProps) {
 
   // Download the full conversation as a single human- and machine-readable
   // Markdown file. Includes the session summary when the session has been wrapped.
+  // eslint-disable-next-line complexity -- #129
   const handleDownload = () => {
     if (!activeConversationId || localMessages.length === 0) return;
     const promptSlug = data?.prompt_slug ?? lockedPromptSlug;

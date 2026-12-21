@@ -49,12 +49,14 @@ const INITIAL_STATE: StreamingChatState = {
 // Hook
 // ---------------------------------------------------------------------------
 
+// eslint-disable-next-line max-lines-per-function -- #129
 export function useStreamingChat(userId: string) {
   const queryClient = useQueryClient();
   const abortRef = useRef<AbortController | null>(null);
   const [state, setState] = useState<StreamingChatState>(INITIAL_STATE);
 
   const sendMessage = useCallback(
+    // eslint-disable-next-line complexity -- #129
     async (body: ConversationRequest, existingConversationId?: string) => {
       // Cancel any in-progress request
       abortRef.current?.abort();
@@ -155,6 +157,7 @@ export function useStreamingChat(userId: string) {
       messageId: number,
       newContent: string,
       promptSlug?: string | null
+      // eslint-disable-next-line complexity -- #129
     ) => {
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -241,6 +244,7 @@ export function useStreamingChat(userId: string) {
       promptSlug?: string | null,
       modelSlug?: string | null,
       onActiveConversation?: (conversationId: string) => void,
+      // eslint-disable-next-line complexity -- #129
     ) => {
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -285,8 +289,10 @@ export function useStreamingChat(userId: string) {
             setState((s) => ({ ...s, partialText: accText }));
           } else if (event.event === "done") {
             if (event.data.error) {
+              // eslint-disable-next-line max-depth -- #129
               if (event.data.error.status_code === 409 && onActiveConversation) {
                 const activeId = event.data.error.conversation_id;
+                // eslint-disable-next-line max-depth -- #129
                 if (activeId) {
                   setState(INITIAL_STATE);
                   onActiveConversation(String(activeId));

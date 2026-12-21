@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from lint import file_length_problems  # noqa: E402
 
-ISSUE = "BR3"  # placeholder: replace with the BR-3 issue number (an int) once filed
+ISSUE = 129  # BR-3
 RULES = ("complexity", "max-depth", "max-lines-per-function")
 TIER_1 = "Adding to it is a Tier 1 test edit (CLAUDE.md, 'Who reviews what')."
 
