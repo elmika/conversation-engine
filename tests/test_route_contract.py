@@ -16,7 +16,8 @@ import tomllib
 ROOT = Path(__file__).resolve().parent.parent
 LAYER_RULES = ROOT / ".claude" / "hooks" / "layer_rules.py"
 
-# The imports routes had when route-infra came in. Shrink this set as they move behind services.
+# The imports routes had when route-infra came in. Shrink this set as they move behind services
+# (#118).
 FROZEN_EXEMPTIONS = {
     "app.api.routes -> app.infra.persistence.db",
     "app.api.routes -> app.infra.persistence.repo_prompt",
@@ -80,6 +81,21 @@ def test_every_exemption_is_still_an_import():
         f"These route-infra exemptions match no import any more: {stale}. Remove them from "
         "ignore_imports in pyproject.toml and from FROZEN_EXEMPTIONS here."
     )
+
+
+def test_the_shared_transaction_exemption_is_still_used():
+    """Each layer's repository imports the shared plumbing its ignore line allows (ADR 0011)."""
+    target = "app.infra.persistence.transaction"
+    users = {
+        "identity-lower-infra": "app.identity.infra.repo_user",
+        "learning-lower-infra": "app.learning.infra.repo_learner",
+    }
+    contracts = {c["id"]: c for c in _contracts()}
+    for contract_id, repo in users.items():
+        assert contracts[contract_id]["ignore_imports"] == [
+            f"{repo.rsplit('.', 1)[0]}.* -> {target}"
+        ]
+        assert target in _imported_modules(repo), f"{repo} no longer imports {target}"
 
 
 def test_every_route_module_is_under_the_contract():

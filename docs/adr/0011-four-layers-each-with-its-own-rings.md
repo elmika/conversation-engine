@@ -28,7 +28,7 @@ We chose this over one flat stack because the layers are where the product will 
 - **Contracts** (`pyproject.toml`, `scripts/check_layers.py`, `make check-layers`):
   - One `layers` contract orders the layers: API edge, then Learning, Identity, Chat.
   - One `layers` contract with `containers` applies the rings `infra` → `application` → `domain` inside `app.identity` and `app.learning`. A new layer is one more container. Chat's rings get their own contract, since its folders sit at the top of `app/`.
-  - A `forbidden` contract stops any layer importing a lower layer's `infra`.
+  - A `forbidden` contract stops any layer importing a lower layer's `infra`. One exception: upper layers' infra may import `app/infra/persistence/transaction.py`, the one shared piece of persistence plumbing. They already share Chat's engine and its BEGIN IMMEDIATE.
   - The `pure-domain` contract covers every `domain` ring.
   - A `forbidden` contract keeps every `domain` ring importing only `domain` rings: its own layer's and lower layers'.
   - The `route-infra` contract stops a route module (`app/api/*routes*.py`) importing any layer's `infra`. The imports that were there when it came in are frozen as its `ignore_imports`, and `tests/test_route_contract.py` fails if the list grows.

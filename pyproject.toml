@@ -47,7 +47,9 @@ build-backend = "setuptools.build_meta"
 # that hold the consent check: User.consent_standing, has_consented and consented_at
 # (app/identity/domain/user.py). tests/test_user.py covers them.
 [tool.mutmut]
-source_paths = ["app/learning/", "app/identity/"]
+# transaction.py is the persistence plumbing Learning's and Identity's repositories share: it is
+# scored on its own line, against the same bar.
+source_paths = ["app/learning/", "app/identity/", "app/infra/persistence/transaction.py"]
 also_copy = ["app/", "prompts/", "scripts/", "e2e/"]
 # These test the repo's tooling, so they can't kill a mutant in app/. The first two need
 # .claude/hooks/, which the image doesn't have (#109), and mutmut stops at the first test file it
@@ -110,6 +112,11 @@ name = "Learning never imports a lower layer's infra"
 type = "forbidden"
 source_modules = ["app.learning"]
 forbidden_modules = ["app.infra", "app.identity.infra"]
+# The one shared piece of persistence plumbing (ADR 0011, Consequences).
+ignore_imports = ["app.learning.infra.* -> app.infra.persistence.transaction"]
+# A copy of app/ without Learning's infra (tests/test_architecture.py) leaves it unmatched: warn.
+# tests/test_route_contract.py fails instead when it matches no import.
+unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
 id = "identity-lower-infra"
@@ -117,10 +124,12 @@ name = "Identity never imports a lower layer's infra"
 type = "forbidden"
 source_modules = ["app.identity"]
 forbidden_modules = ["app.infra"]
+# The one shared piece of persistence plumbing (ADR 0011, Consequences).
+ignore_imports = ["app.identity.infra.* -> app.infra.persistence.transaction"]
 
 # Routes stay thin (ADR 0011): they call an application service and never touch an adapter.
 # Adapters are wired in app/main.py and app/api/dependencies.py. The ignore_imports are today's
-# imports, frozen by tests/test_route_contract.py: move them behind a service, never add one.
+# imports, frozen by tests/test_route_contract.py: move them behind a service, never add one (#118).
 [[tool.importlinter.contracts]]
 id = "route-infra"
 name = "A route module never imports infra"
