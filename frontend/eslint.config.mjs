@@ -63,6 +63,4 @@ export default tseslint.config(
       ],
     },
   },
-  // PLANTED (BR-3a CI gate, #129): violations on purpose. Never merge: reverted after CI.
-  { files: ["lib/_planted_directive.ts"], rules: { complexity: ["error", 50] } },
 );
