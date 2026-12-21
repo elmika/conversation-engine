@@ -39,6 +39,7 @@ does; install once with `make hooks`), tested in `tests/test_claude_hooks.py`.
 
 The highest tier that any part of a change touches decides for the whole PR. If you're unsure, go one
 tier up. The PR body names the tier and the reason. The user merges every PR, whatever its tier.
+An agent reviewing a PR follows `docs/agents/review-checklist.md`.
 
 **Tier 1: the user reviews it.** Ask before you start, and the user reads those parts of the diff
 before the merge.
