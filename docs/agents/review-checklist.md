@@ -21,9 +21,10 @@ Read this when you review a pull request in this repo. It is how a Tier 2 review
    is half the answer. Compare the loser's answer with what the same request gets when sent later:
    they should match.
 3. **Safety and race tests fail when they should.** For each test that guards a rule or a race,
-   break the code it covers in a scratch copy and run the test there: it must go red. Follow
-   [planted-gate.md](planted-gate.md), "A fault in a scratch copy". A test that stays green on the
-   broken code is a finding.
+   break the code it covers in a scratch copy and run the tests there. Follow
+   [planted-gate.md](planted-gate.md), "A fault in a scratch copy". A fault proves a test only when
+   that test is itself among the red ones; other tests going red prove other tests. For each fault,
+   report the tests that went red, and name each targeted test that stayed green: that is a finding.
 4. **"Found clean" needs proof.** Report a part as clean only if you tested or traced it, and say
    how: the command and its output, or the call path from the route to the database.
 
