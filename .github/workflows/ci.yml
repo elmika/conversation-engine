@@ -93,6 +93,10 @@ jobs:
       - name: Typecheck
         run: pnpm exec tsc --noEmit
 
+      - name: ESLint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+
       - name: Vitest
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test

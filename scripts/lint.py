@@ -6,9 +6,11 @@ also uses, so an agent sees the same hint the moment it edits a file over a limi
 with the hooks, not here, because a hook must never execute a file the agent can edit.
 
 Ruff has no file-length rule, so this checks it: a tracked .py file may have at most
-`max-lines` lines ([tool.lint-limits] in pyproject.toml). A file that was already over the limit
-when it came in has a ceiling, its length at the time plus the issue that will split it. It may not
-grow past its ceiling, and when it shrinks, the ceiling must come down with it (a ratchet).
+`max-lines` lines ([tool.lint-limits] in pyproject.toml), and a tracked frontend .ts/.tsx file at
+most `frontend-max-lines` (one ratchet for both, rather than a second exemption list in ESLint).
+A file that was already over the limit when it came in has a ceiling, its length at the time plus
+the issue that will split it. It may not grow past its ceiling, and when it shrinks, the ceiling
+must come down with it (a ratchet).
 
 Ruff runs on the whole tree. The length check reads the files git tracks; `make lint` also gives it
 the new ones git doesn't ignore, so a file is checked before its first commit.
@@ -38,14 +40,41 @@ def load_limits(root: Path = ROOT) -> dict:
         return tomllib.load(f)["tool"]["lint-limits"]
 
 
+FRONTEND_SUFFIXES = (".ts", ".tsx")
+
+
+def _limit_for(rel: str, limits: dict) -> int | None:
+    """The line limit for `rel`, or None for a file the length check doesn't cover.
+
+    .py files have `max-lines`. Frontend .ts/.tsx files (tests included) have
+    `frontend-max-lines`, when the table sets it.
+    """
+    if rel.endswith(".py"):
+        return limits["max-lines"]
+    if rel.startswith("frontend/") and rel.endswith(FRONTEND_SUFFIXES):
+        return limits.get("frontend-max-lines")
+    return None
+
+
+def _split_hint(rel: str) -> str:
+    if rel.endswith(".py"):
+        return (
+            "move each group of related functions or classes into its own module, and import "
+            "them from here if callers need the old path"
+        )
+    return (
+        "move each component, hook or group of helpers into its own file, and import them from here"
+    )
+
+
 def file_length_problems(tracked: list[str], limits: dict, root: Path = ROOT) -> list[str]:
-    """One message per tracked .py file over the limit, or whose ceiling no longer matches it."""
-    limit = limits["max-lines"]
+    """One message per tracked file over its limit, or whose ceiling no longer matches it."""
     ceilings: dict = limits.get("ceilings", {})
     problems: list[str] = []
-    for rel in sorted(t for t in tracked if t.endswith(".py")):
+    for rel in sorted(tracked):
+        limit = _limit_for(rel, limits)
         path = root / rel
-        if not path.is_file():
+        if limit is None or not path.is_file():
             continue
         n = len(path.read_text(encoding="utf-8").splitlines())
         ceiling = ceilings.get(rel)
@@ -53,8 +82,7 @@ def file_length_problems(tracked: list[str], limits: dict, root: Path = ROOT) ->
             if n > limit:
                 problems.append(
                     f"{rel}: {n} lines, over the {limit}-line limit. Split it by responsibility: "
-                    "move each group of related functions or classes into its own module, and "
-                    "import them from here if callers need the old path. Don't add a ceiling: "
+                    f"{_split_hint(rel)}. Don't add a ceiling: "
                     "that needs an issue and the user's sign-off."
                 )
             continue

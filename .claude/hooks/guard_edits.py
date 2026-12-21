@@ -63,7 +63,7 @@ parts = rel.parts
 try:
     reason = content_rules.check(root, rel.as_posix(), new_text, added)
 except content_rules.RulesDidNotRun as exc:
-    out(context=f"The layer check didn't run on this edit ({exc}). Run `make check-layers`.")
+    out(context=f"The {exc.check} check didn't run on this edit ({exc}). Run `{exc.command}`.")
 if reason:
     out("deny", reason)
 

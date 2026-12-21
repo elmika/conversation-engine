@@ -52,14 +52,23 @@ docker compose run --rm --no-deps frontend pnpm add <package>
 docker compose run --rm --no-deps frontend pnpm add -D <package>
 ```
 
-**Backend lint:**
+**Lint:**
 ```bash
-make lint      # also covers new files git doesn't ignore
+make lint      # backend and frontend; also covers new files git doesn't ignore
 make format
+docker compose run --rm --no-deps frontend pnpm lint   # ESLint alone
 ```
+Frontend lint is ESLint 9 with a flat config (`frontend/eslint.config.mjs`), not `next lint`
+(deprecated in Next 15.5, gone in 16); `next build` skips it (`eslint.ignoreDuringBuilds`). It limits
+`complexity` (10), `max-depth` (4) and `max-lines-per-function` (150), and keeps components off the
+API (frontend-conventions skill). Frontend .ts/.tsx files (tests included) have a 300-line limit,
+checked by `scripts/lint.py` with the Python one. Exemptions only shrink
+(`tests/test_frontend_lint_contract.py`): a function over a limit when the rules came in carries
+`// eslint-disable-next-line <rule> -- #<issue>`, and ESLint fails one that no longer suppresses
+anything; remove it when you bring the function under the limit. Adding an exemption is Tier 1.
 
 **CI:** `.github/workflows/ci.yml` (GitHub Actions) runs on every push. Backend: `ruff check`,
-`ruff format --check`, pytest. Frontend: `tsc --noEmit`, Vitest, `next build`. Those two run Python/Node
+`ruff format --check`, pytest. Frontend: `tsc --noEmit`, ESLint, Vitest, `next build`. Those two run Python/Node
 directly on the runner, not Docker, so keep their Python/Node/uv versions in sync with the Dockerfiles.
 E2E: `make e2e` (Playwright, fake LLM), which does use Docker.
 The pre-push hook (below) runs these same ruff checks, so a lint/format failure stops the push
