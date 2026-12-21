@@ -21,8 +21,11 @@ For a check that a test runs, plant the fault in a copy instead of a commit:
    `_planted_long.py` under `scripts`) or one marked line in a doc ("PLANTED … never merge"). Make each
    plant cross its limit by a margin: ruff counts statements and branches differently from a hand
    count, so run the check and confirm every rule code fires before committing.
-2. **If a hook blocks a plant** (the edit guard, the commit backstop): stop and ask the user. Keep
-   the plant where it is and the rule unchanged. Record the block, or its absence, as evidence.
+2. **If a hook blocks a plant** (the edit guard, the commit backstop), that is the hook working.
+   Save the block message to `.notes/<branch>/` as evidence, and keep the rule unchanged. Put the
+   plant (or the commit) in a script in `.notes/<branch>/` that applies it exactly once, and give
+   the user one short command to run it, `python3 <path>`. Pasted one-liners wrap and break. If no
+   hook blocks, record that too.
 3. **Local red.** Run `make lint` (and any other check the PR adds), and save the output with
    each rule code and its fix-it line to `.notes/`.
 4. **Commit the plants alone**, message `test(gate): planted violations, revert after CI (#…)`.

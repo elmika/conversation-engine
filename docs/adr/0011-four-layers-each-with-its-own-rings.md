@@ -17,7 +17,7 @@ The names "Layer 1a" and "Layer 1b" are retired. The docs had come to use them f
 
 **A gate on a lower layer stays at the edge.** Chat sits below Identity and can't know about it, so the consent check before a conversation is created stays in the API (`require_consent`).
 
-**The API and `app/main.py` are the outer edge, not a layer**: HTTP routes stay thin, and `main.py` plus the route dependencies are the only composition root.
+**The API and `app/main.py` are the outer edge, not a layer**: HTTP routes stay thin, and `app/main.py` and `app/api/dependencies.py` are the only composition root.
 
 **Chat stays standalone, in the cheap sense.** Every place where a higher layer hooks into Chat goes through a port declared in Chat's application ring, with a simple default in Chat (as `NullLearningFlow` and `FileSlotResolver` are today). A test boots Chat with only those defaults and holds a conversation. We don't ship Chat as a separate app. The test keeps the boundary honest: "is this chat or not?" can be answered without knowing the rest of the app.
 
@@ -28,9 +28,10 @@ We chose this over one flat stack because the layers are where the product will 
 - **Contracts** (`pyproject.toml`, `scripts/check_layers.py`, `make check-layers`):
   - One `layers` contract orders the layers: API edge, then Learning, Identity, Chat.
   - One `layers` contract with `containers` applies the rings `infra` → `application` → `domain` inside `app.identity` and `app.learning`. A new layer is one more container. Chat's rings get their own contract, since its folders sit at the top of `app/`.
-  - A `forbidden` contract stops any layer importing a lower layer's `infra`.
+  - A `forbidden` contract stops any layer importing a lower layer's `infra`. One exception: upper layers' infra may import `app/infra/persistence/transaction.py`, the one shared piece of persistence plumbing. They already share Chat's engine and its BEGIN IMMEDIATE.
   - The `pure-domain` contract covers every `domain` ring.
   - A `forbidden` contract keeps every `domain` ring importing only `domain` rings: its own layer's and lower layers'.
+  - The `route-infra` contract stops a route module (`app/api/*routes*.py`) importing any layer's `infra`. The imports that were there when it came in are frozen as its `ignore_imports`, and `tests/test_route_contract.py` fails if the list grows.
   - The error messages restate this model and name the fix.
 - **Moves, no behaviour change:**
   - The Consent code (`app/infra/persistence/repo_consent.py`, its model, and the `require_consent` check logic) moves to `app/identity/`. Today a Consent is one row per user id, with no versions and no User entity; both arrive with #47, in `app/identity/domain`.

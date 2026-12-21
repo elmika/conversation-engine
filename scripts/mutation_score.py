@@ -343,7 +343,7 @@ def layer_scores(
     """One score per layer. Raises ValueError for a layer that has nothing to score."""
     scores = []
     for layer in layers:
-        package = layer.strip("/").replace("/", ".") + "."
+        package = layer.strip("/").removesuffix(".py").replace("/", ".") + "."  # a dir or a file
         ids = {i for i in status if i.startswith(package)}
         if ids <= equivalent:
             raise ValueError(f"{layer} has no mutants to score: check source_paths and the run")
@@ -365,7 +365,8 @@ def unscored_functions(source: str) -> list[str]:
 
 
 def _print_unscored(layer: str) -> None:
-    for path in sorted(Path(layer).rglob("*.py")):
+    paths = [Path(layer)] if layer.endswith(".py") else sorted(Path(layer).rglob("*.py"))
+    for path in paths:
         names = unscored_functions(path.read_text(encoding="utf-8"))
         if names:
             print(f"    not scored (decorated, mutmut skips them): {path}: {', '.join(names)}")

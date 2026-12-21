@@ -67,9 +67,10 @@ check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) a
 	docker build -t $(IMAGE) . -q
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
-lint: ## Run ruff (with fix-it hints), the file-length check and the doc-reference check on the working tree, new files included (mounts the repo into the image)
+lint: ## Run ruff (with fix-it hints), the file-length check, the doc-reference check and ruff's format check (Python blocks in Markdown too) on the working tree, new files included (mounts the repo into the image)
 	$(LINT_FILES) | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
 	$(LINT_FILES) | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
+	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format --check .
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .
