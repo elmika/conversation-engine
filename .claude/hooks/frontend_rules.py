@@ -5,8 +5,8 @@ catches two of its rules, and the file-length limit, the moment an agent writes 
 
 - **api-import:** a component or page (`frontend/components/**`, `frontend/app/**` except
   `frontend/app/api/**`) doesn't import `@/lib/api-client` or a BFF route under `app/api/`, and
-  doesn't call `fetch(`. The files listed in `frontend/lint-exemptions.json` are exempt, as they are
-  for ESLint.
+  doesn't call `fetch(` or use `window.fetch` / `globalThis.fetch`. The files listed in
+  `frontend/lint-exemptions.json` are exempt, as they are for ESLint.
 - **Length:** a tracked frontend .ts/.tsx file has at most `frontend-max-lines` lines, or its
   ceiling in `[tool.lint-limits.ceilings]` (pyproject.toml), as `scripts/lint.py` checks.
 
@@ -33,6 +33,8 @@ API_MESSAGE = (
 _SPECIFIER = re.compile(r"""\b(?:from|import)\s*\(?\s*["']([^"']+)["']""")
 # A call to the global fetch: not `x.fetch(`, `refetch(` or `prefetch(`.
 _FETCH = re.compile(r"(?<![\w.$])fetch\s*\(")
+# The same fetch through the global object, called or not (ESLint's no-restricted-properties).
+_GLOBAL_FETCH = re.compile(r"(?<![\w.$])(window|globalThis)\s*\.\s*fetch\b")
 
 
 def _forbidden(specifier: str) -> bool:
@@ -68,6 +70,7 @@ def api_hits(rel: str, text: str, exempt: set[str]) -> list[tuple[int, str]]:
         hits += [(n, f"import {s}") for s in _SPECIFIER.findall(line) if _forbidden(s)]
         if _FETCH.search(line):
             hits.append((n, "fetch("))
+        hits += [(n, f"{obj}.fetch") for obj in _GLOBAL_FETCH.findall(line)]
     return hits
 
 

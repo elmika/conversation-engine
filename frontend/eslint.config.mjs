@@ -1,7 +1,8 @@
 // Frontend lint (BR-3). `pnpm lint`, `make lint` and CI run it; the edit hook
 // (.claude/hooks/frontend_rules.py) applies the import rule and file length on each edit.
 //
-// Exemptions may only shrink (tests/test_frontend_lint_contract.py):
+// The limits below are pinned by tests/test_frontend_lint_contract.py: changing one is Tier 1.
+// Exemptions may only shrink (same test):
 // - complexity, max-depth, max-lines-per-function: one
 //   `// eslint-disable-next-line <rule> -- #<issue>` above each function that was over the limit
 //   when the rule came in. An unused directive is an error, so a stale exemption shows up.
@@ -55,6 +56,11 @@ export default tseslint.config(
         },
       ],
       "no-restricted-globals": ["error", { name: "fetch", message: API_MESSAGE }],
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "fetch", message: API_MESSAGE },
+        { object: "globalThis", property: "fetch", message: API_MESSAGE },
+      ],
     },
   },
 );

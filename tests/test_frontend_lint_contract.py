@@ -10,7 +10,9 @@ tree needed when the rules came in:
 - `api-import`: the components and pages in `frontend/lint-exemptions.json`, which import the API
   client or call `fetch`. These tests fail a new entry and a stale one.
 
-The frontend file-length ceilings (`[tool.lint-limits.ceilings]`) never grow, and the edit guard
+The limits themselves (complexity 10, max-depth 4, max-lines-per-function 150 in the ESLint
+config, `frontend-max-lines` 300 in pyproject.toml) stay where they were set, the frontend
+file-length ceilings (`[tool.lint-limits.ceilings]`) never grow, and the edit guard
 (`.claude/hooks/frontend_rules.py`) reads the exemptions the way ESLint does.
 
 Adding to any FROZEN_ value here is a Tier 1 test edit (CLAUDE.md, "Who reviews what").
@@ -72,6 +74,15 @@ FROZEN_CEILINGS = {
     "frontend/lib/api-client.ts": 398,
     "frontend/tests/components/ChatShell.test.tsx": 313,
 }
+
+# The limits themselves: raising one would let everything through without a new exemption.
+ESLINT_CONFIG = FRONTEND / "eslint.config.mjs"
+FROZEN_LIMITS = {"complexity": 10, "max-depth": 4, "max-lines-per-function": 150}
+FROZEN_FRONTEND_MAX_LINES = 300
+# `<rule>: ["error", <n>` or, for max-lines-per-function, `<rule>: ["error", { …max: <n>`.
+_LIMIT = r"""["']?{rule}["']?\s*:\s*\[\s*["']error["']\s*,\s*(?:\{{[^}}]*\bmax\s*:\s*)?(\d+)"""
+# Any use of the rule as a config key, so a second block can't switch it off or reset it.
+_RULE_KEY = r"""["']?(?<![\w-]){rule}["']?\s*:"""
 
 # Any `eslint-disable…` comment and what follows it on the line.
 DIRECTIVE = re.compile(r"eslint-disable(?P<kind>-next-line|-line)?\b(?P<rest>[^\n]*)")
@@ -266,6 +277,73 @@ def test_frontend_files_have_their_own_limit(tmp_path):
     assert "component, hook or group of helpers" in problems[0]
 
 
+# ── the limits themselves ────────────────────────────────────────────────────
+
+
+def eslint_limits(config: str) -> tuple[dict, list[str]]:
+    """({rule: limit} as set once in the config, [problems]) for eslint.config.mjs's text."""
+    code = re.sub(r"/\*.*?\*/", "", config, flags=re.S)
+    code = "\n".join(line for line in code.splitlines() if not line.lstrip().startswith("//"))
+    limits, problems = {}, []
+    for rule in FROZEN_LIMITS:
+        keys = len(re.findall(_RULE_KEY.format(rule=re.escape(rule)), code))
+        values = re.findall(_LIMIT.format(rule=re.escape(rule)), code)
+        if keys != 1 or len(values) != 1:
+            problems.append(
+                f"{rule} is set {keys} times, {len(values)} of them as an error with a limit: "
+                "set it once, as an error, in the one block that covers every .ts/.tsx file."
+            )
+            continue
+        limits[rule] = int(values[0])
+    return limits, problems
+
+
+def test_eslint_limits_stay_where_they_were_set():
+    if not ESLINT_CONFIG.is_file():
+        pytest.skip("frontend/ not in this checkout")
+    limits, problems = eslint_limits(ESLINT_CONFIG.read_text(encoding="utf-8"))
+    assert not problems, "\n".join(problems)
+    assert limits == FROZEN_LIMITS, (
+        f"frontend/eslint.config.mjs has limits {limits}, frozen at {FROZEN_LIMITS}. Don't raise "
+        f"a limit to make code pass: split the function. {TIER_1}"
+    )
+
+
+def test_frontend_max_lines_stays_where_it_was_set():
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    limit = config["tool"]["lint-limits"]["frontend-max-lines"]
+    assert limit == FROZEN_FRONTEND_MAX_LINES, (
+        f"frontend-max-lines is {limit}, frozen at {FROZEN_FRONTEND_MAX_LINES}. Split the file "
+        f"instead. {TIER_1}"
+    )
+
+
+_DEPTH_AND_LENGTH = '"max-depth": ["error", 4], "max-lines-per-function": ["error", { max: 150 }],'
+
+
+@pytest.mark.parametrize(
+    "complexity",
+    [
+        "",  # removed
+        'complexity: ["error", 10], complexity: "off",',  # switched off in a later block
+        '"complexity": ["warn", 10],',  # a warning doesn't fail `make lint`
+        'complexity: ["error", 10], "complexity": ["error", 99],',  # reset in a later block
+    ],
+)
+def test_limit_check_catches_a_way_round(complexity):
+    _, problems = eslint_limits(complexity + _DEPTH_AND_LENGTH)
+    assert [p.split()[0] for p in problems] == ["complexity"]
+
+
+def test_limit_check_reads_the_config_shape():
+    config = (
+        '// complexity: ["error", 99] in a comment is ignored\n'
+        'complexity: ["error", 10],\n"max-depth": ["error", 4],\n'
+        '"max-lines-per-function": [\n  "error",\n  { max: 150, skipBlankLines: true },\n],\n'
+    )
+    assert eslint_limits(config) == (FROZEN_LIMITS, [])
+
+
 # ── the edit guard reads the exemptions the way ESLint does ──────────────────
 
 
@@ -329,6 +407,17 @@ def test_edit_guard_import_patterns(frontend_rules, specifier, forbidden):
     text = f'import {{ x }} from "{specifier}";\n'
     hits = frontend_rules.api_hits(CLEAN_COMPONENT, text, set())
     assert bool(hits) is forbidden
+
+
+@pytest.mark.parametrize(
+    "line, what",
+    [
+        ('window.fetch("/x");', "window.fetch"),
+        ("const f = globalThis.fetch;", "globalThis.fetch"),
+    ],
+)
+def test_edit_guard_blocks_fetch_through_the_global_object(frontend_rules, line, what):
+    assert frontend_rules.api_hits(CLEAN_COMPONENT, line + "\n", set()) == [(1, what)]
 
 
 def test_edit_guard_ignores_method_calls_named_fetch(frontend_rules):
