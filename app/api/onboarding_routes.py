@@ -34,7 +34,6 @@ from app.identity.domain.user import (
     User,
     UserExists,
 )
-from app.identity.infra.repo_user import SQLAlchemyUserRepo  # noqa: F401  PLANTED never merge
 from app.infra.slot_resolver_files import FileSlotResolver
 from app.learning.application.onboarding import (
     LearnerNotFound,
