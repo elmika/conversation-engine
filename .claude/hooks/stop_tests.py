@@ -2,8 +2,11 @@
 """Stop hook: a turn can't end while the tests are red (B5, issue #88).
 
 - Runs tests only when the working tree (tracked plus untracked, non-ignored files) differs from
-  the last tree tested. The fingerprint is a git tree hash, and the result is cached per tree, so a
-  read-only turn, or one that changed nothing since a green run, costs nothing.
+  the last tree tested. The fingerprint is a git tree hash, and a green result is cached per tree,
+  so a read-only turn, or one that changed nothing since a green run, costs nothing.
+- A red result on an unchanged tree may be a flake (#135), so each further stop reruns the failing
+  targets while fewer than 3 blocks are used. A tree that stays red costs up to 3 runs; after that
+  its last result is reused.
 - Scoped: a change only under frontend/ runs `make test-frontend`. Any other change runs
   `make test-backend` (docs/ too: the doc-reference check runs there). A target that failed last
   time is rerun until it passes.
@@ -132,7 +135,8 @@ if only_others_edits():
     end_turn(set(), "skipped", "allow", 0, message)
 
 if tree == state.get("tree"):
-    targets: set[str] = set()  # nothing changed since the last run: reuse its result
+    # Unchanged: a green result stands. A red one may be a flake, so rerun it while tries are left.
+    targets: set[str] = failing if state.get("blocks", 0) < MAX_BLOCKS else set()
 else:
     changed = git(root, "diff-tree", "-r", "--name-only", base, tree).splitlines()
     targets = targets_for(changed) | failing

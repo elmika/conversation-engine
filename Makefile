@@ -25,9 +25,11 @@ logs: ## Follow logs for both services
 
 test: test-backend test-frontend ## Run all tests
 
+# TRACKED_FILES: git in the container can see an empty index while the host replaces it (#99).
 test-backend: ## Run backend tests on the working tree (T=tests/test_chat.py for a subset; mounted, the build only refreshes deps)
 	docker build -t $(IMAGE) . -q
-	docker run --rm -v "$(PWD)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+	docker run --rm -v "$(CURDIR)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+		-e TRACKED_FILES="$$(git ls-files)" \
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
 		$(IMAGE) python -m pytest -q -p no:cacheprovider $(T)
 
@@ -65,16 +67,16 @@ backup: ## Backup the SQLite database to data/backups/ with a timestamp
 
 check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) and the known folders
 	docker build -t $(IMAGE) . -q
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_layers.py
+	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
 lint: ## Run ruff (with fix-it hints), the file-length check (.py and frontend .ts/.tsx), the doc-reference check, ruff's format check (Python blocks in Markdown too) and the frontend's ESLint on the working tree, new files included (mounts the repo into the images)
-	$(LINT_FILES) | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
-	$(LINT_FILES) | docker run --rm -i -v "$(PWD)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format --check .
+	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
+	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
+	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python -m ruff format --check .
 	$(FRONTEND_RUN) sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm lint'
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .
+	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python -m ruff format .
 
 hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main); new branches track only a same-named remote
 	git config core.hooksPath scripts/git-hooks

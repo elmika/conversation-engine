@@ -132,6 +132,7 @@ running. Confirmed 2026-10-31, cause corrected 2026-12-20.
 Run heavy jobs (`make test`, `make mutation`, `make e2e`) one at a time, and stay in the turn until each
 finishes: ending the turn can start the Stop gate's own test run next to it.
 Keep Docker Desktop's window closed while tests run: it scans all volumes, and slowed the backend
-suite from 70 s to over 270 s (2026-12-20).
+suite from 70 s to over 270 s (2026-12-20). Check free disk space with `df -h`: `docker system df` ran
+for over 2 minutes without finishing (2026-12-23).
 
 **Environment:** Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Copy `frontend/.env.local.example` to `frontend/.env.local` (for local-only dev without Compose). Tests use `DATABASE_URL=sqlite:///:memory:` set in `tests/conftest.py`.

@@ -525,7 +525,7 @@ def test_stop_gate_clean_tree_runs_nothing(gate):
     assert ran() == []
 
 
-def test_stop_gate_blocks_on_red_and_reuses_the_result(gate):
+def test_stop_gate_blocks_on_red_and_reruns_it(gate):
     path, _, stop, ran, fail = gate
     fail.touch()
     (path / "tests_x.py").write_text("x")  # untracked files count
@@ -534,9 +534,9 @@ def test_stop_gate_blocks_on_red_and_reuses_the_result(gate):
     assert "make test-backend failed" in out["reason"]
     assert "boom in test-backend" in out["reason"]
     assert ran() == ["test-backend"]
-    # Same tree, agent tries to stop again without a change: cached failure, no rerun.
+    # Same tree, agent tries to stop again without a change: rerun, it may have been a flake (#135).
     assert stop(active=True)["decision"] == "block"
-    assert ran() == []
+    assert ran() == ["test-backend"]
 
 
 def test_stop_gate_green_allows_and_is_not_rerun(gate):

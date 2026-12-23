@@ -10,10 +10,16 @@ scratch folders, and the logs with them.
 
 For a check that a test runs, plant the fault in a copy instead of a commit:
 
-1. Copy the test and the files it reads into a fresh scratch folder.
+1. Copy the test and the files it reads into a fresh scratch folder. For a copy of the whole repo
+   (`make e2e`, `make test-backend`), use `git clone <repo> <scratchpad>/<name>`, not
+   `git worktree`: a worktree's `.git` file points at a host path the container can't see, so the
+   tests fail on git, not on the fault. Afterwards, run `docker compose down -v --rmi local` in the
+   copy, then delete it.
 2. Make one replacement. If the text isn't found exactly once, stop: the fault didn't apply.
 3. Run the test on the copy, and keep the command and its output.
 4. Also run the copy without a fault, which must pass, so a red run means the fault and not the copy.
+5. For an intermittent fault, measure the red rate first. Then run the fixed side until that many
+   greens in a row would be under 5% likely by luck: 14 runs at a 20% red rate.
 
 ## Steps
 

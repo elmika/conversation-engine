@@ -22,7 +22,6 @@ import importlib.util
 import json
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -36,6 +35,7 @@ FRONTEND_RULES = ROOT / ".claude" / "hooks" / "frontend_rules.py"
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from lint import file_length_problems  # noqa: E402
+from tracked_files import tracked_files  # noqa: E402
 
 ISSUE = 129  # BR-3
 RULES = ("complexity", "max-depth", "max-lines-per-function")
@@ -99,10 +99,14 @@ def _tracked_frontend() -> list[str]:
         pytest.skip("frontend/ not in this checkout")
     if shutil.which("git") is None:
         pytest.skip("needs git")
-    out = subprocess.run(
-        ["git", "ls-files", "frontend"], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout.splitlines()
-    files = [f for f in out if f.endswith((".ts", ".tsx"))]
+    tracked, error = None, "git ls-files failed"
+    try:
+        tracked = tracked_files([], ROOT)
+    except SystemExit as e:  # an empty list: say so, not "every exemption is stale"
+        error = str(e.code)
+    if tracked is None:
+        pytest.fail(error, pytrace=False)
+    files = [f for f in tracked if f.startswith("frontend/") and f.endswith((".ts", ".tsx"))]
     assert files, "git ls-files listed no frontend .ts/.tsx files"
     return files
 

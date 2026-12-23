@@ -17,14 +17,17 @@ Stdlib only, so CI can run it without installing the project.
 Usage: python3 scripts/check_doc_refs.py
        <list of files> | python scripts/check_doc_refs.py --tracked-stdin   (`make lint`: the
        host supplies the list)
+       TRACKED_FILES=<list of files> python scripts/check_doc_refs.py   (inside
+       `make test-backend`: the same, for the tests that run this)
 """
 
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
+
+from tracked_files import tracked_files
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -46,21 +49,10 @@ CODE_PATH = re.compile(r"(?<![\w/.-])(?:app|scripts|tests|frontend)/[\w./-]*\w\.
 MD_LINK = re.compile(r"\]\(([^)\s#:]+\.md)(?:#[^)]*)?\)")
 
 
-def _git(*args: str) -> subprocess.CompletedProcess[str] | None:
-    try:
-        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
-    except OSError:
-        return None
-
-
 def _tracked(argv: list[str]) -> set[Path] | None:
-    """Tracked files: from stdin with --tracked-stdin, else from git, else None (no git)."""
-    if "--tracked-stdin" in argv:
-        return {ROOT / line for line in sys.stdin.read().splitlines() if line}
-    result = _git("ls-files")
-    if result is None or result.returncode != 0:
-        return None
-    return {ROOT / line for line in result.stdout.splitlines()}
+    """The tracked files as paths, or None without git; an empty list exits with an error."""
+    tracked = tracked_files(argv, ROOT)
+    return None if tracked is None else {ROOT / line for line in tracked}
 
 
 def _resolves(target: Path, tracked: set[Path] | None) -> bool:
