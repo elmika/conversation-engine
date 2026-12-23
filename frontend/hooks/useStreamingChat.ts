@@ -55,6 +55,16 @@ export function useStreamingChat(userId: string) {
   const abortRef = useRef<AbortController | null>(null);
   const [state, setState] = useState<StreamingChatState>(INITIAL_STATE);
 
+  // A reply that doesn't finish (Stop or an error) leaves the learner's message with ChatShell's
+  // temporary id: refetch so the real ids replace it before an edit can rewind it (#64).
+  const settle = useCallback(
+    (patch: Partial<StreamingChatState>) => {
+      setState((s) => ({ ...s, ...patch }));
+      queryClient.invalidateQueries({ queryKey: ["messages", userId] });
+    },
+    [queryClient, userId]
+  );
+
   const sendMessage = useCallback(
     // eslint-disable-next-line complexity -- #129
     async (body: ConversationRequest, existingConversationId?: string) => {
@@ -100,7 +110,7 @@ export function useStreamingChat(userId: string) {
             setState((s) => ({ ...s, partialText: accText }));
           } else if (event.event === "done") {
             if (event.data.error) {
-              setState({
+              settle({
                 status: "error",
                 partialText: accText,
                 conversationId: finalConversationId,
@@ -113,10 +123,7 @@ export function useStreamingChat(userId: string) {
           }
         }
 
-        if (controller.signal.aborted) {
-          setState((s) => ({ ...s, status: "idle" }));
-          return;
-        }
+        if (controller.signal.aborted) return settle({ status: "idle" });
 
         setState({
           status: "done",
@@ -138,17 +145,14 @@ export function useStreamingChat(userId: string) {
           queryClient.invalidateQueries({ queryKey: ["conversations", userId] });
         }
       } catch (err) {
-        if (controller.signal.aborted) {
-          setState((s) => ({ ...s, status: "idle" }));
-          return;
-        }
+        if (controller.signal.aborted) return settle({ status: "idle" });
         const message =
           err instanceof Error ? err.message : "An unexpected error occurred.";
         const status = err instanceof ApiError ? err.status : null;
-        setState((s) => ({ ...s, status: "error", errorMessage: message, errorStatus: status }));
+        settle({ status: "error", errorMessage: message, errorStatus: status });
       }
     },
-    [queryClient, userId]
+    [queryClient, userId, settle]
   );
 
   const rewindAndStream = useCallback(
@@ -197,7 +201,7 @@ export function useStreamingChat(userId: string) {
             setState((s) => ({ ...s, partialText: accText }));
           } else if (event.event === "done") {
             if (event.data.error) {
-              setState({
+              settle({
                 status: "error",
                 partialText: accText,
                 conversationId,
@@ -210,10 +214,7 @@ export function useStreamingChat(userId: string) {
           }
         }
 
-        if (controller.signal.aborted) {
-          setState((s) => ({ ...s, status: "idle" }));
-          return;
-        }
+        if (controller.signal.aborted) return settle({ status: "idle" });
 
         setState({
           status: "done",
@@ -226,17 +227,14 @@ export function useStreamingChat(userId: string) {
 
         queryClient.invalidateQueries({ queryKey: ["messages", userId, conversationId] });
       } catch (err) {
-        if (controller.signal.aborted) {
-          setState((s) => ({ ...s, status: "idle" }));
-          return;
-        }
+        if (controller.signal.aborted) return settle({ status: "idle" });
         const message =
           err instanceof Error ? err.message : "An unexpected error occurred.";
         const status = err instanceof ApiError ? err.status : null;
-        setState((s) => ({ ...s, status: "error", errorMessage: message, errorStatus: status }));
+        settle({ status: "error", errorMessage: message, errorStatus: status });
       }
     },
-    [queryClient, userId]
+    [queryClient, userId, settle]
   );
 
   const initSession = useCallback(
@@ -299,7 +297,7 @@ export function useStreamingChat(userId: string) {
                   return;
                 }
               }
-              setState({
+              settle({
                 status: "error",
                 partialText: accText,
                 conversationId: finalConversationId,
@@ -312,10 +310,7 @@ export function useStreamingChat(userId: string) {
           }
         }
 
-        if (controller.signal.aborted) {
-          setState((s) => ({ ...s, status: "idle" }));
-          return;
-        }
+        if (controller.signal.aborted) return settle({ status: "idle" });
 
         setState({
           status: "done",
@@ -331,10 +326,7 @@ export function useStreamingChat(userId: string) {
           queryClient.invalidateQueries({ queryKey: ["conversations", userId] });
         }
       } catch (err) {
-        if (controller.signal.aborted) {
-          setState((s) => ({ ...s, status: "idle" }));
-          return;
-        }
+        if (controller.signal.aborted) return settle({ status: "idle" });
         // 409: an active session already exists — navigate to it instead of showing an error
         if (err instanceof ApiError && err.status === 409 && onActiveConversation) {
           const activeId = (err.detail as { conversation_id?: string } | null)?.conversation_id;
@@ -346,10 +338,10 @@ export function useStreamingChat(userId: string) {
         }
         const message = err instanceof Error ? err.message : "An unexpected error occurred.";
         const status = err instanceof ApiError ? err.status : null;
-        setState((s) => ({ ...s, status: "error", errorMessage: message, errorStatus: status }));
+        settle({ status: "error", errorMessage: message, errorStatus: status });
       }
     },
-    [queryClient, userId]
+    [queryClient, userId, settle]
   );
 
   const cancel = useCallback(() => {
