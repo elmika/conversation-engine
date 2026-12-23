@@ -19,7 +19,7 @@ name: Mutation testing
 
 on:
   push:
-    branches: [factory-setup]
+    branches: [proof/mutation-alarm]
   schedule:
     - cron: "23 3 * * *" # UTC
   workflow_dispatch:
