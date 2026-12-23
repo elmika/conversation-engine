@@ -31,7 +31,10 @@ class Gate:
 
     def stop(self, *, red: bool, new_turn: bool) -> dict:
         self._flag.write_text("1" if red else "0")
-        cmd = f'echo run >> "{self._runs}"; exit "$(cat "{self._flag}")"'
+        cmd = (
+            f'echo run >> "{self._runs}"; echo "output of run $(grep -c run "{self._runs}")"; '
+            f'exit "$(cat "{self._flag}")"'
+        )
         proc = subprocess.run(
             [sys.executable, str(HOOK)],
             input=json.dumps({"cwd": str(self.repo), "stop_hook_active": not new_turn}),
@@ -72,7 +75,22 @@ def test_a_known_red_tree_costs_one_message_per_turn(gate):
         assert "decision" not in outs[0]
         assert "make test-backend still failing" in outs[0]["systemMessage"]
         assert "no new attempts until a file does" in outs[0]["systemMessage"]
-    assert gate.runs() == 1  # the same tree is never tested twice
+    assert gate.runs() == 3  # one per block in the first turn; the later turns add none
+
+
+def test_a_flaky_red_is_rerun_on_an_unchanged_tree(gate):
+    gate.write("x")
+    assert gate.stop(red=True, new_turn=True)["decision"] == "block"
+    assert gate.stop(red=False, new_turn=False) == {}
+    assert gate.runs() == 2
+
+
+def test_a_rerun_that_stays_red_reports_its_own_output(gate):
+    gate.write("x")
+    assert "output of run 1" in gate.stop(red=True, new_turn=True)["reason"]
+    reason = gate.stop(red=True, new_turn=False)["reason"]
+    assert "output of run 2" in reason
+    assert "output of run 1" not in reason
 
 
 def test_a_changed_tree_gets_three_blocks_again(gate):
