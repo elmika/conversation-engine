@@ -9,7 +9,7 @@ import {
   initSessionStream,
   ApiError,
 } from "@/lib/api-client";
-import { parseSSEStream } from "@/lib/stream-parser";
+import { parseSSEStream, untilDone } from "@/lib/stream-parser";
 import type { ConversationRequest } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
@@ -98,7 +98,7 @@ export function useStreamingChat(userId: string) {
         let finalPromptSlug: string | null = null;
         let accText = "";
 
-        for await (const event of parseSSEStream(stream)) {
+        for await (const event of untilDone(parseSSEStream(stream))) {
           if (controller.signal.aborted) break;
 
           if (event.event === "meta") {
@@ -190,7 +190,7 @@ export function useStreamingChat(userId: string) {
         let finalPromptSlug: string | null = null;
         let accText = "";
 
-        for await (const event of parseSSEStream(stream)) {
+        for await (const event of untilDone(parseSSEStream(stream))) {
           if (controller.signal.aborted) break;
 
           if (event.event === "meta") {
@@ -271,7 +271,7 @@ export function useStreamingChat(userId: string) {
         let accText = "";
         let notifiedActiveConversation = false;
 
-        for await (const event of parseSSEStream(stream)) {
+        for await (const event of untilDone(parseSSEStream(stream))) {
           if (controller.signal.aborted) break;
 
           if (event.event === "meta") {

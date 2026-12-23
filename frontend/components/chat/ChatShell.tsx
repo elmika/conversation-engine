@@ -10,6 +10,7 @@ import { ChatInput } from "./ChatInput";
 import { MessageList } from "./MessageList";
 import { OutlineReadyBar } from "./OutlineReadyBar";
 import { SessionSummaryCard } from "./SessionSummaryCard";
+import { StreamErrorBanner } from "./StreamErrorBanner";
 import { TutorNotAvailable } from "./TutorNotAvailable";
 import { ConversationList } from "@/components/history/ConversationList";
 import { useChatStore } from "@/hooks/useChatStore";
@@ -419,15 +420,12 @@ export function ChatShell({ userId, conversationId }: ChatShellProps) {
           />
         )}
 
-        {/* Error banner — suppressed for 403 (consent required): that state is
-            transient, immediately redirecting to "/" (see the effect above),
-            so flashing the raw error first would be a jarring blip rather
-            than a clean handoff to the consent screen. */}
-        {status === "error" && errorMessage && errorStatus !== 403 && (
-          <div className="mx-4 mb-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {errorMessage}
-          </div>
-        )}
+        <StreamErrorBanner
+          status={status}
+          errorMessage={errorMessage}
+          errorStatus={errorStatus}
+          messages={localMessages}
+        />
         {completionFailed && (
           <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             <span>We couldn&apos;t finish setting up your course. Please try again.</span>

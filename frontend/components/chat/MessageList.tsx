@@ -18,6 +18,18 @@ interface MessageListProps {
 
 const NEAR_BOTTOM_THRESHOLD = 80; // px
 
+/**
+ * The note for a reply left unfinished, or null when there is none to show. After Stop (idle,
+ * #65) or a failed or cut-off reply (error, #66) the hook keeps the text streamed so far. It
+ * shows only while the learner's message is still the last one: once the refetched list has the
+ * server's reply, that reply shows instead.
+ */
+function unfinishedNote(status: StreamStatus, partialText: string, messages: Message[]): string | null {
+  if (status !== "idle" && status !== "error") return null;
+  if (partialText === "" || messages[messages.length - 1]?.role !== "user") return null;
+  return status === "error" ? "This reply didn't finish." : "You stopped this reply.";
+}
+
 export function MessageList({
   messages,
   isLoading,
@@ -46,10 +58,7 @@ export function MessageList({
   // The scroll container only exists once the loading skeleton is gone: effects that
   // attach to it re-run when it mounts.
   const showSkeleton = isLoading && messages.length === 0;
-  // After Stop the hook is idle but keeps the text streamed so far (#65). The server saves no
-  // reply for a stopped turn, so it shows only while the learner's message is still the last one.
-  const isUnfinished =
-    streamStatus === "idle" && partialText !== "" && messages[messages.length - 1]?.role === "user";
+  const endNote = unfinishedNote(streamStatus, partialText, messages);
 
   const isNearBottom = () => {
     const el = scrollRef.current;
@@ -183,7 +192,7 @@ export function MessageList({
         ))}
 
         {isStreaming && <StreamingMessage partialText={partialText} promptSlug={promptSlug} />}
-        {isUnfinished && <StreamingMessage partialText={partialText} endNote="You stopped this reply." />}
+        {endNote && <StreamingMessage partialText={partialText} endNote={endNote} />}
 
         <div ref={bottomRef} />
       </div>

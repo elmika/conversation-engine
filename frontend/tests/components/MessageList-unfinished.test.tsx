@@ -36,6 +36,15 @@ describe("MessageList, a reply the learner stopped", () => {
     expect(screen.queryByText("You stopped this reply.")).not.toBeInTheDocument();
   });
 
+  it("keeps the text of a reply that failed, marked as unfinished, without a Copy button (#66)", () => {
+    render(
+      <MessageList messages={asked} isLoading={false} streamStatus="error" partialText="Let's look at how pandas" />
+    );
+    expect(screen.getByText("Let's look at how pandas")).toBeInTheDocument();
+    expect(screen.getByText("This reply didn't finish.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(1); // the opening only
+  });
+
   it("shows nothing extra on a fresh chat", () => {
     render(<MessageList messages={asked} isLoading={false} streamStatus="idle" partialText="" />);
     expect(screen.queryByText("You stopped this reply.")).not.toBeInTheDocument();

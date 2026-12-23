@@ -212,7 +212,7 @@ frontend-max-lines = 300
 "app/api/routes.py" = { lines = 1645, issue = 67 }
 "app/application/services.py" = { lines = 671, issue = 93 }
 "tests/test_claude_hooks.py" = { lines = 692, issue = 91 }
-"frontend/components/chat/ChatShell.tsx" = { lines = 492, issue = 129 }
+"frontend/components/chat/ChatShell.tsx" = { lines = 490, issue = 129 }
 "frontend/hooks/useStreamingChat.ts" = { lines = 357, issue = 129 }
 "frontend/lib/api-client.ts" = { lines = 398, issue = 129 }
 "frontend/tests/components/ChatShell.test.tsx" = { lines = 313, issue = 129 }
