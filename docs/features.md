@@ -72,8 +72,10 @@ The assistant's reply appears word-by-word in real time. A typing indicator is s
 
 The course-outline-compile step during setup (§1.3) runs on a slower, higher-quality model and can take up to ~2 minutes — during that wait it shows a dedicated loading state ("Compiling your personalised course… This can take a minute or two.") with a live elapsed-seconds counter, instead of the generic typing indicator, so the wait reads as "still working" rather than "frozen."
 
+A reply counts as finished only when its stream ends with the server's `done` event. If the reply fails, or its stream closes before `done` (a dropped connection), the text received so far stays on screen, marked *"This reply didn't finish."* and without a Copy button, and an error banner explains: for a cut-off stream, *"The reply was cut off before it finished. Please try again."* The message list is then fetched again; if the server did save the full reply, it replaces the unfinished one and the cut-off banner goes away (#66).
+
 ### 2.3 Stop / cancel streaming
-While the assistant is responding, the input's send button becomes a **Stop** button (square icon). Clicking it immediately halts the stream. The input itself stays in place, same size and focus, so the end of a reply never jumps when it finishes, and the learner can already type their next message: Enter does nothing until the reply is done, and the text is kept.
+While the assistant is responding, the input's send button becomes a **Stop** button (square icon). Clicking it immediately halts the stream. The part of the reply already shown stays on screen, marked *"You stopped this reply."* and without a Copy button, because it isn't a finished reply. The server saves no reply for a stopped turn, so after a reload only the learner's message is there. After a Stop or an error the message list is fetched again, so editing the learner's last message replaces it: the conversation never holds both the old and the edited version (#64). The input itself stays in place, same size and focus, so the end of a reply never jumps when it finishes, and the learner can already type their next message: Enter does nothing until the reply is done, and the text is kept.
 
 ### 2.4 Send key preference
 A toggle in the chat header bar switches between two send modes:

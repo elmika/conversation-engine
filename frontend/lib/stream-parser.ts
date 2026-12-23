@@ -53,6 +53,29 @@ export async function* parseSSEStream(
   }
 }
 
+/** Shown when a reply's stream closes before its `done` event (#66). */
+export const CUT_OFF_MESSAGE = "The reply was cut off before it finished. Please try again.";
+
+export class StreamCutOffError extends Error {
+  constructor() {
+    super(CUT_OFF_MESSAGE);
+    this.name = "StreamCutOffError";
+  }
+}
+
+/**
+ * Passes the events through and ends after `done`. The backend ends every reply stream with
+ * `done`, so a stream that closes without it was cut off: throws StreamCutOffError (#66).
+ * A reader that stops early (Stop breaks out of its loop) gets no error.
+ */
+export async function* untilDone(events: AsyncIterable<SSEEvent>): AsyncGenerator<SSEEvent> {
+  for await (const event of events) {
+    yield event;
+    if (event.event === "done") return;
+  }
+  throw new StreamCutOffError();
+}
+
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------

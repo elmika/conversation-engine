@@ -10,6 +10,8 @@ const COURSE_OUTLINE_PROMPT_SLUG = "course-outline-proposal";
 interface StreamingMessageProps {
   partialText: string;
   promptSlug?: string | null;
+  /** Set when the reply ended before it finished: shown in place of the typing cursor. */
+  endNote?: string;
 }
 
 const markdownComponents = {
@@ -32,7 +34,7 @@ const markdownComponents = {
   },
 };
 
-export function StreamingMessage({ partialText, promptSlug }: StreamingMessageProps) {
+export function StreamingMessage({ partialText, promptSlug, endNote }: StreamingMessageProps) {
   return (
     <div className="flex justify-start">
       <div className="max-w-[80%] rounded-2xl bg-muted px-4 py-2 text-sm text-foreground">
@@ -41,7 +43,11 @@ export function StreamingMessage({ partialText, promptSlug }: StreamingMessagePr
             <div className="prose prose-sm dark:prose-invert max-w-none">
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{partialText}</ReactMarkdown>
             </div>
-            <span className="inline-block w-0.5 h-4 bg-foreground animate-pulse ml-0.5 align-middle" />
+            {endNote ? (
+              <p className="mt-1 text-xs italic text-muted-foreground">{endNote}</p>
+            ) : (
+              <span className="inline-block w-0.5 h-4 bg-foreground animate-pulse ml-0.5 align-middle" />
+            )}
           </>
         ) : promptSlug === COURSE_OUTLINE_PROMPT_SLUG ? (
           <CourseOutlineLoadingIndicator />

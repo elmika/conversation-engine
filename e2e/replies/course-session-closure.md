@@ -1,0 +1,1 @@
+You have met this module's objective: you can load transaction data and find your way around it. That is a good place to stop for today. Press End Session when you are ready, and I'll save where we got to.
