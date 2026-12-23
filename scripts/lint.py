@@ -17,6 +17,7 @@ the new ones git doesn't ignore, so a file is checked before its first commit.
 
 Usage: python scripts/lint.py                     (CI, where git is available)
        <list of files> | python scripts/lint.py --tracked-stdin   (`make lint`: the host lists)
+       TRACKED_FILES=<list of files>                 (inside `make test-backend`: the same)
        python3 scripts/lint.py --length-only      (the pre-push hook, which runs ruff itself)
 """
 
@@ -25,6 +26,8 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+
+from tracked_files import tracked_files
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_TABLE = "[tool.lint-limits.ceilings] in pyproject.toml"
@@ -113,21 +116,9 @@ def file_length_problems(tracked: list[str], limits: dict, root: Path = ROOT) ->
 
 def _tracked(argv: list[str]) -> list[str]:
     """The tracked files; exits with an error rather than checking an empty list."""
-    if "--tracked-stdin" in argv:
-        tracked = [line for line in sys.stdin.read().splitlines() if line]
-        source = "--tracked-stdin got"
-    else:
-        result = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
-        if result.returncode != 0:
-            sys.exit("lint.py: git ls-files failed; pipe the list in with --tracked-stdin.")
-        tracked = [line for line in result.stdout.splitlines() if line]
-        source = "git ls-files returned"
-    if not tracked:
-        sys.exit(
-            f"lint.py: {source} no files, so the file-length check can't run. Run "
-            f"`git ls-files | wc -l` in {ROOT}: if it prints 0 there too, git can't read the "
-            "index (a concurrent git command, or a git too old for the index format)."
-        )
+    tracked = tracked_files(argv, ROOT)
+    if tracked is None:
+        sys.exit("lint.py: git ls-files failed; pipe the list in with --tracked-stdin.")
     return tracked
 
 

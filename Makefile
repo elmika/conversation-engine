@@ -25,9 +25,11 @@ logs: ## Follow logs for both services
 
 test: test-backend test-frontend ## Run all tests
 
+# TRACKED_FILES: git in the container can see an empty index while the host replaces it (#99).
 test-backend: ## Run backend tests on the working tree (T=tests/test_chat.py for a subset; mounted, the build only refreshes deps)
 	docker build -t $(IMAGE) . -q
 	docker run --rm -v "$(PWD)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+		-e TRACKED_FILES="$$(git ls-files)" \
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
 		$(IMAGE) python -m pytest -q -p no:cacheprovider $(T)
 
