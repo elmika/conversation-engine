@@ -52,6 +52,20 @@ For a check that a test runs, plant the fault in a copy instead of a commit:
    Later fix commits stay. Run `make lint` and `make test-backend`: both green.
 8. **The user plain-pushes the revert.** Record the green run URL and its summary lines.
 
+## A workflow that only runs on certain branches
+
+A push runs the workflow file from the pushed commit, so a throwaway branch proves it with the real
+token.
+
+1. In a `git clone`, cut `proof/<name>` from the branch tip. Point the trigger at `proof/<name>` and
+   add the plant, in one commit.
+2. The user pushes from a terminal, and waits for that run to finish before the next push, which
+   could cancel it.
+3. Add each later state as a new commit on top, never an amend: red again, then the plant removed
+   and green.
+4. Close any issue the proof opened, with a note saying so. The user deletes the remote branch, in a
+   batch with other finished ones.
+
 ## While the plants are in
 
 `make test-backend` is red on purpose. The Stop gate blocks on it three times, then only prints one
