@@ -79,7 +79,7 @@ export function SessionSummaryCard({ summary, onStartNextSession, onClose }: Ses
           <ArrowRight className="h-3.5 w-3.5" />
           Start next session
         </Button>
-        <Button variant="outline" size="sm" onClick={onStartNextSession}>{/* PLANTED (BR-3b gate, #129): never merge */}
+        <Button variant="outline" size="sm" onClick={onClose}>
           Close
         </Button>
       </div>
