@@ -5,6 +5,7 @@ that edits the test instead hides it. Every edit asks, added lines included. A n
 doesn't. A headless run has nobody to ask.
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -126,3 +127,63 @@ def test_without_a_readable_head_a_test_on_disk_asks_and_says_why(tmp_path, git_
     assert answer.get("permissionDecision") == "ask"
     assert "HEAD couldn't be read" in answer["permissionDecisionReason"]
     assert _edit(tmp_path, "tests/test_new.py", **PAYLOADS["Write"]) == {}
+
+
+# ── A differently cased path (macOS ignores case, the test container doesn't) ──
+
+
+def _on_disk(path: Path) -> Path:
+    """disk_path.on_disk, loaded by file: guard_edits.py reads stdin, so it can't be imported."""
+    spec = importlib.util.spec_from_file_location("disk_path", HOOKS / "disk_path.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.on_disk(path)
+
+
+@pytest.mark.parametrize(
+    ("asked", "real"),
+    [
+        ("Tests/test_consent.py", "tests/test_consent.py"),
+        ("tests/TEST_Consent.py", "tests/test_consent.py"),
+        ("App/x.py", "app/x.py"),
+        ("FrontEnd/App/[ID]/page.test.tsx", "frontend/app/[id]/page.test.tsx"),
+        ("tests/test_consent.py", "tests/test_consent.py"),
+        ("Tests/test_New.py", "tests/test_New.py"),
+        ("Tests/New/test_New.py", "tests/New/test_New.py"),
+        ("Other/New.py", "Other/New.py"),
+    ],
+)
+def test_a_path_gets_its_on_disk_spelling_and_a_new_part_keeps_its_own(repo, asked, real):
+    # as_posix: on a case-insensitive disk, comparing strings is what tells the spellings apart.
+    assert _on_disk(repo / asked).as_posix() == (repo / real).as_posix()
+
+
+def test_the_folders_above_the_repo_get_their_on_disk_spelling_too(tmp_path):
+    _put(tmp_path, "Repo/tests/x.py")
+    asked = tmp_path / "rEPO/Tests/x.py"
+    assert _on_disk(asked).as_posix() == (tmp_path / "Repo/tests/x.py").as_posix()
+
+
+def test_an_exact_match_wins_over_another_spelling(repo, monkeypatch):
+    # Only a case-sensitive disk can hold both, so the folder listing is faked.
+    monkeypatch.setattr(os, "listdir", lambda _: ["TESTS", "Tests", "tests"])
+    assert _on_disk(Path("/Tests")).as_posix() == "/Tests"
+
+
+def test_a_folder_that_cannot_be_listed_keeps_the_spelling(monkeypatch):
+    def refuse(_):
+        raise PermissionError
+
+    monkeypatch.setattr(os, "listdir", refuse)
+    assert _on_disk(Path("/Some/File.py")).as_posix() == "/Some/File.py"
+
+
+def test_a_differently_cased_existing_test_asks_and_names_the_real_file(repo):
+    answer = _edit(repo, "Tests/test_consent.py", **PAYLOADS["Edit adds a line"])
+    assert answer.get("permissionDecision") == "ask"
+    assert "tests/test_consent.py" in answer["permissionDecisionReason"]
+
+
+def test_a_differently_cased_sections_path_is_denied(repo):
+    _put(repo, "sections/user/a.md")
+    assert _edit(repo, "Sections/user/a.md", content="x").get("permissionDecision") == "deny"

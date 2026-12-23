@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import content_rules
+from disk_path import on_disk
 
 TEST_DIRS = ("tests/", "frontend/tests/", "frontend/e2e/")
 TEST_SUFFIXES = (".test.ts", ".test.tsx")
@@ -65,11 +66,11 @@ def out(decision: str | None = None, reason: str = "", context: str = "") -> Non
 
 data = json.load(sys.stdin)
 ti = data.get("tool_input", {})
-root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".").resolve()
+root = on_disk(Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".").resolve())
 fp = ti.get("file_path") or ""
 if not fp:
     sys.exit(0)
-path = Path(fp).resolve()
+path = on_disk(Path(fp).resolve())  # before any rule: they all compare the path as text
 try:
     rel = path.relative_to(root)
 except ValueError:
