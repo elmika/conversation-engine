@@ -22,6 +22,7 @@ dependencies = [
 dev = [
     "import-linter>=2.5.2",
     "mutmut==3.10.0 ; python_full_version >= '3.10'",
+    "mypy==2.5.0 ; python_full_version >= '3.10'",
     "pytest>=8.0",
     "pytest-asyncio>=0.24.0",
     "ruff==0.17.6",
@@ -218,3 +219,17 @@ frontend-max-lines = 300
 "frontend/hooks/useStreamingChat.ts" = { lines = 357, issue = 129 }
 "frontend/lib/api-client.ts" = { lines = 398, issue = 129 }
 "frontend/tests/components/ChatShell.test.tsx" = { lines = 313, issue = 129 }
+
+# Types, checked by `make typecheck` (scripts/typecheck.py runs mypy, then counts the ignores).
+# scripts/typecheck.py reads `files` too, so both halves cover the same trees.
+[tool.mypy]
+files = ["scripts", ".claude/hooks"]
+mypy_path = ["scripts", ".claude/hooks"]
+# Fixed, so the Mac, the image and CI agree. mypy can't check as 3.9, and nothing runs on it (#149).
+python_version = "3.11"
+platform = "linux"
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+enable_error_code = ["ignore-without-code"]
