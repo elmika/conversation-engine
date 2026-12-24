@@ -1576,11 +1576,11 @@ async def update_prompt(
     await asyncio.to_thread(db.commit)
     row = await asyncio.to_thread(prompt_repo.get_prompt, slug)
     return PromptSchema(
-        slug=row["slug"],
-        name=row["name"],
-        system_prompt=row["system_prompt"],
-        model=row.get("model"),
-        is_active=row.get("is_active", True),
+        slug=row["slug"],  # type: ignore[index]  # #147
+        name=row["name"],  # type: ignore[index]  # #147
+        system_prompt=row["system_prompt"],  # type: ignore[index]  # #147
+        model=row.get("model"),  # type: ignore[union-attr]  # #147
+        is_active=row.get("is_active", True),  # type: ignore[union-attr]  # #147
     )
 
 
@@ -1598,11 +1598,11 @@ async def disable_prompt(
     await asyncio.to_thread(db.commit)
     row = await asyncio.to_thread(prompt_repo.get_prompt, slug)
     return PromptSchema(
-        slug=row["slug"],
-        name=row["name"],
-        system_prompt=row["system_prompt"],
-        model=row.get("model"),
-        is_active=row.get("is_active", False),
+        slug=row["slug"],  # type: ignore[index]  # #147
+        name=row["name"],  # type: ignore[index]  # #147
+        system_prompt=row["system_prompt"],  # type: ignore[index]  # #147
+        model=row.get("model"),  # type: ignore[union-attr]  # #147
+        is_active=row.get("is_active", False),  # type: ignore[union-attr]  # #147
     )
 
 
@@ -1620,11 +1620,11 @@ async def enable_prompt(
     await asyncio.to_thread(db.commit)
     row = await asyncio.to_thread(prompt_repo.get_prompt, slug)
     return PromptSchema(
-        slug=row["slug"],
-        name=row["name"],
-        system_prompt=row["system_prompt"],
-        model=row.get("model"),
-        is_active=row.get("is_active", True),
+        slug=row["slug"],  # type: ignore[index]  # #147
+        name=row["name"],  # type: ignore[index]  # #147
+        system_prompt=row["system_prompt"],  # type: ignore[index]  # #147
+        model=row.get("model"),  # type: ignore[union-attr]  # #147
+        is_active=row.get("is_active", True),  # type: ignore[union-attr]  # #147
     )
 
 

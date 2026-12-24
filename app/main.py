@@ -44,7 +44,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
             body["request_id"] = request_id
         return JSONResponse(status_code=exc.status_code, content=body)
 
-    body: dict[str, Any] = {"detail": "Internal server error"}
+    body: dict[str, Any] = {"detail": "Internal server error"}  # type: ignore[no-redef]  # #147
     if request_id:
         body["request_id"] = request_id
     return JSONResponse(status_code=500, content=body)
@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
     LearningBase.metadata.create_all(bind=engine)  # Learning's too
     run_migrations(engine)
 
-    with _db.SessionLocal() as session:
+    with _db.SessionLocal() as session:  # type: ignore[misc]  # #147
         seed_prompts_from_directory(Path(settings.prompts_dir), session)
 
     # Inject infra so routes depend on app.state instead of constructing adapters.

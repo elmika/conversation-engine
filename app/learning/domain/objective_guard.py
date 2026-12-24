@@ -11,4 +11,4 @@ from __future__ import annotations
 
 def parse_objective_result(raw: str | None) -> bool:
     """True only if the guard clearly says YES; anything else (incl. unsure) is False."""
-    return bool(raw) and raw.strip().upper().startswith("YES")
+    return bool(raw) and raw.strip().upper().startswith("YES")  # type: ignore[union-attr]  # #147

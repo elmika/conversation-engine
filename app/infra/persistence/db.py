@@ -45,7 +45,7 @@ def init_engine(database_url: str) -> None:  # noqa: C901  # #94
         # the WAL PRAGMA below for the actual fix (readers no longer block
         # writers, so most of the contention this guards against shouldn't
         # occur in the first place).
-        connect_args["timeout"] = 30
+        connect_args["timeout"] = 30  # type: ignore[assignment]  # #147
     if ":memory:" in database_url:
         poolclass = StaticPool
     elif database_url.startswith("sqlite"):
@@ -56,7 +56,7 @@ def init_engine(database_url: str) -> None:  # noqa: C901  # #94
         # request load, even with explicit BEGIN — see below). NullPool opens
         # a fresh connection per checkout/close cycle, which removes that
         # class of bug outright; cost is negligible for SQLite at this scale.
-        poolclass = NullPool
+        poolclass = NullPool  # type: ignore[assignment]  # #147
     _engine = create_engine(
         database_url, future=True, connect_args=connect_args, poolclass=poolclass
     )

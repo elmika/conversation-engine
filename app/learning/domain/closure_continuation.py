@@ -31,4 +31,4 @@ def mentions_continue_intent(text: str | None) -> bool:
 
 def parse_continue_result(raw: str | None) -> bool:
     """True only if the model clearly says YES; anything else is False."""
-    return bool(raw) and raw.strip().upper().startswith("YES")
+    return bool(raw) and raw.strip().upper().startswith("YES")  # type: ignore[union-attr]  # #147

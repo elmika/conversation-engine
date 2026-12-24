@@ -138,7 +138,7 @@ def _status_response(has_profile: bool, status: OnboardingStatus) -> UserStatusR
         missing=list(status.onboarding.missing),
         awaiting_migration=status.onboarding.awaiting_migration,
     )
-    return UserStatusResponse(has_profile=has_profile, onboarding=onboarding, course=course)
+    return UserStatusResponse(has_profile=has_profile, onboarding=onboarding, course=course)  # type: ignore[arg-type]  # #147
 
 
 @onboarding_router.post("/users", status_code=201)

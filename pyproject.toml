@@ -223,7 +223,7 @@ frontend-max-lines = 300
 # Types, checked by `make typecheck` (scripts/typecheck.py runs mypy, then counts the ignores).
 # scripts/typecheck.py reads `files` too, so both halves cover the same trees.
 [tool.mypy]
-files = ["scripts", ".claude/hooks"]
+files = ["app", "scripts", ".claude/hooks"]
 mypy_path = ["scripts", ".claude/hooks"]
 # Fixed, so the Mac, the image and CI agree. mypy can't check as 3.9, and nothing runs on it (#149).
 python_version = "3.11"
@@ -233,3 +233,24 @@ disallow_untyped_defs = true
 disallow_incomplete_defs = true
 warn_unused_ignores = true
 enable_error_code = ["ignore-without-code"]
+
+# app/ may leave a function without annotations; its body is still checked.
+[[tool.mypy.overrides]]
+module = "app.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+# The errors app/ had when the check came in (#97), each ignored on its own line with
+# `# type: ignore[<code>]  # #<issue>`. A count may only go down: fix a type, remove its ignore,
+# lower the count. A new entry or a higher count needs an issue and the user's sign-off.
+[tool.typecheck.ignores]
+"app/api/onboarding_routes.py" = { ignores = 1, issue = 147 }
+"app/api/routes.py" = { ignores = 15, issue = 147 }
+"app/infra/llm_anthropic.py" = { ignores = 4, issue = 147 }
+"app/infra/llm_openai.py" = { ignores = 4, issue = 147 }
+"app/infra/logging.py" = { ignores = 4, issue = 147 }
+"app/infra/persistence/db.py" = { ignores = 2, issue = 147 }
+"app/learning/application/flow_orchestrator.py" = { ignores = 2, issue = 147 }
+"app/learning/domain/closure_continuation.py" = { ignores = 1, issue = 147 }
+"app/learning/domain/objective_guard.py" = { ignores = 1, issue = 147 }
+"app/main.py" = { ignores = 2, issue = 147 }

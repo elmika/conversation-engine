@@ -104,7 +104,7 @@ class OpenAILLMAdapter:
         effective_model = model or self._model
         input_items = _build_input_items(messages)
         if not input_items:
-            return LLMResult(
+            return LLMResult(  # type: ignore[typeddict-item]  # #147
                 text="",
                 model=effective_model,
                 ttfb_ms=0,
@@ -118,7 +118,7 @@ class OpenAILLMAdapter:
                     response = self._client.responses.create(
                         model=effective_model,
                         instructions=instructions,
-                        input=input_items,
+                        input=input_items,  # type: ignore[arg-type]  # #147
                         max_output_tokens=self._max_output_tokens,
                         timeout=self._timeout,
                     )
@@ -169,7 +169,7 @@ class OpenAILLMAdapter:
         effective_model = model or self._model
         input_items = _build_input_items(messages)
         if not input_items:
-            return []
+            return []  # type: ignore[return-value]  # #147
 
         last_exc: Exception | None = None
         try:
@@ -208,7 +208,7 @@ class OpenAILLMAdapter:
         with self._client.responses.stream(
             model=effective_model,
             instructions=instructions,
-            input=input_items,
+            input=input_items,  # type: ignore[arg-type]  # #147
             max_output_tokens=self._max_output_tokens,
             timeout=self._timeout,
         ) as stream:
