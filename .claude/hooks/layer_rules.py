@@ -171,10 +171,10 @@ def bad_imports(rel: str, source: str, contracts: list[dict]) -> list[tuple[int,
                 continue
             if contract["type"] == "layers":
                 for container, own in _positions(importer, contract):
-                    layers = [_index_in(m, contract, container) for m in candidates]
-                    hit = next((i for i, n in enumerate(layers) if n is not None), None)
-                    if hit is not None and layers[hit] < own:
-                        bad.append((line, candidates[hit], contract["id"]))
+                    placed = [(_index_in(m, contract, container), m) for m in candidates]
+                    layer, module = next((p for p in placed if p[0] is not None), (None, ""))
+                    if layer is not None and layer < own:
+                        bad.append((line, module, contract["id"]))
                 continue
             sources = [s for s in contract["source_modules"] if _matches(importer, s)]
             if not sources or any(_matches(m, s) for m in candidates for s in sources):

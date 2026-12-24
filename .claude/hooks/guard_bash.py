@@ -134,7 +134,8 @@ def simple_commands(cmd: str) -> list[list[str]]:
         tokens = list(lex)
     except ValueError:
         return []
-    commands, words = [], []
+    commands: list[list[str]] = []
+    words: list[str] = []
     for token in tokens:
         if token and set(token) <= set("();&|\n"):
             commands.append(words)
@@ -164,7 +165,8 @@ def is_operator(word: str) -> bool:
 
 def without_redirects(args: list[str]) -> list[str]:
     """Arguments minus redirects: the operator, its target, and an fd number before it (`2>`)."""
-    kept, skip = [], False
+    kept: list[str] = []
+    skip = False
     for arg in args:
         if skip:
             skip = False
@@ -314,6 +316,7 @@ def only_tool_config_changed(cwd: str, added_in_command: bool) -> bool:
     Anything unreadable (no HEAD copy, bad TOML) counts as a real change: the rule fails closed.
     """
     old = _git_file(cwd, "HEAD:pyproject.toml")
+    new: str | None
     if added_in_command:
         try:
             new = (Path(cwd) / "pyproject.toml").read_text(encoding="utf-8")
@@ -367,6 +370,7 @@ if commit_at is not None:
     for rel in sorted(staged):
         if not content_rules.applies_to(rel):
             continue
+        text: str | None
         if rel in added:
             try:
                 text = (Path(top) / rel).read_text(encoding="utf-8", errors="replace")
@@ -405,10 +409,10 @@ if commit_at is not None:
 top = git(cwd, "rev-parse", "--show-toplevel")
 for words in commands if top else []:
     for form, target in write_targets(words):
-        rel = repo_file(target, cwd, top)
-        if rel:
+        written = repo_file(target, cwd, top)
+        if written:
             deny(
-                f"Shell write blocked: `{form} {target}` writes `{rel}`, a repo file the edit "
+                f"Shell write blocked: `{form} {target}` writes `{written}`, a repo file the edit "
                 "guard (guard_edits.py) never sees. Use the Edit or Write tool. Scratch output "
                 "goes in the session scratchpad or /tmp."
             )

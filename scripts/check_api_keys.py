@@ -24,11 +24,19 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypedDict
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 
-PROVIDERS = {
+
+class Provider(TypedDict):
+    url: str
+    headers: Callable[[str], dict[str, str]]
+
+
+PROVIDERS: dict[str, Provider] = {
     "OPENAI_API_KEY": {
         "url": "https://api.openai.com/v1/models",
         "headers": lambda key: {"Authorization": f"Bearer {key}"},

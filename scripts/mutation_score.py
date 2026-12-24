@@ -116,7 +116,7 @@ def _only_logged(m: Mutant) -> bool:
 
 def _wrapped_in_xx(removed: str, added: str) -> bool:
     message = re.fullmatch(r'raise ValueError\("(.*)"\)', removed)
-    return bool(message) and added == f'raise ValueError("XX{message.group(1)}XX")'
+    return message is not None and added == f'raise ValueError("XX{message.group(1)}XX")'
 
 
 @dataclass
@@ -251,14 +251,17 @@ def _log_calls(source: str) -> list[tuple[set[int], str]]:
         owner = node.func.value
         name = owner.id if isinstance(owner, ast.Name) else getattr(owner, "attr", "")
         if name == "logger":
-            span = set(range(node.lineno - 1, node.end_lineno))
+            span = set(range(node.lineno - 1, node.end_lineno or node.lineno))
             calls.append((span, "\n".join(lines[i] for i in sorted(span))))
     return calls
 
 
 def build_mutant(mutant_id: str, original: str, mutated: str) -> Mutant:
     before, after = original.split("\n"), mutated.split("\n")
-    pairs, removed, added, changed = [], [], [], set()
+    pairs: list[tuple[str, str]] = []
+    removed: list[str] = []
+    added: list[str] = []
+    changed: set[int] = set()
     matcher = difflib.SequenceMatcher(a=before, b=after, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
