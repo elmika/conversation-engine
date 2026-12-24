@@ -56,6 +56,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ruff format --check .
 
+      # mypy, then the count of ignored errors: the same as `make typecheck`.
+      - name: Type check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python scripts/typecheck.py
+
       # Same check as `make check-layers`. A step, not a job: branch protection matches job names.
       - name: Layer contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

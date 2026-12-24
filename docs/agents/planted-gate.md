@@ -38,7 +38,7 @@ For a check that a test runs, plant the fault in a copy instead of a commit:
    Take the prefix from the user's brief before committing; amending a commit later means a new
    SHA in every note that cites it.
 5. **The user pushes**, with a plain push first. Pre-push only blocks plants its own checks can see:
-   doc references, file length and ruff.
+   doc references, file length, ruff and the type check.
    - **It blocks the push:** its output is evidence. Then one `--no-verify` push for the planted
      commit only. Record it in the PR body as
      `Decision (<user>): --no-verify for the planted commit's push only, to get the CI red run.`

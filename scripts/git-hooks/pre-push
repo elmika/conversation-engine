@@ -5,8 +5,9 @@
 #    changes through a PR whose CI passed); this just fails earlier, with the way forward.
 # 2. Run the same checks as CI's Backend job, so a failure is caught before the push rather than
 #    minutes later on the PR: the doc-reference check (scripts/check_doc_refs.py), the file-length
-#    check (scripts/lint.py --length-only) and ruff. Ruff uses uvx with the version pinned in
-#    uv.lock, so it works without Docker; it is skipped with a warning if uvx isn't installed.
+#    check (scripts/lint.py --length-only), ruff and the type check (scripts/typecheck.py). Ruff
+#    uses uvx with the version pinned in uv.lock, and the type check uses `uv run` with the locked
+#    packages, so both work without Docker; each is skipped with a warning if uv isn't installed.
 #    Every check runs and every failure is reported; the hook exits at the end.
 # 3. The checks read the checked-out files, not the commits being pushed: warn when HEAD isn't
 #    the commit being pushed.
@@ -47,6 +48,16 @@ if command -v uvx >/dev/null 2>&1; then
   $RUFF format --check . || failed="$failed ruff-format"
 else
   echo "pre-push: uvx not found, skipping ruff (CI will still check). Install uv to enable." >&2
+fi
+
+# The type check needs mypy and the packages app/ imports. The image and CI have them; elsewhere uv
+# installs the locked ones in its cache, not in the repo (slow the first time only).
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import mypy' 2>/dev/null; then
+  python3 scripts/typecheck.py || failed="$failed typecheck"
+elif command -v uv >/dev/null 2>&1; then
+  uv run --quiet --isolated --locked --no-build --python 3.11 python scripts/typecheck.py || failed="$failed typecheck"
+else
+  echo "pre-push: uv not found, skipping the type check (CI will still check). Install uv to enable." >&2
 fi
 
 if [ -n "$failed" ]; then
