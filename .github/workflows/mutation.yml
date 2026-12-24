@@ -3,6 +3,10 @@
 # say which.
 # It's not a PR check: it takes too long, so it runs after the merge.
 #
+# A red run opens the issue "Mutation testing is red on <branch>", or comments on it if it's
+# already open, with the run's link and the end of its log (the alarm job, #143). Nothing closes the
+# issue: whoever fixes the run does. A cancelled run raises no alarm.
+#
 # When it runs:
 # - after each push to factory-setup;
 # - nightly and by hand. GitHub reads both triggers from the default branch only, so they start
@@ -33,10 +37,73 @@ jobs:
     name: Mutation testing (make mutation)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      log_tail: ${{ steps.log_tail.outputs.log_tail }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Mutation testing
-        run: make mutation
+        # Under the job's 60, so a hang fails this step and the log is still read below.
+        timeout-minutes: 50
+        shell: bash # with pipefail: without it, tee would turn a red run green
+        run: make mutation 2>&1 | tee "$RUNNER_TEMP/mutation.log"
+
+      - name: Keep the end of the log for the alarm
+        id: log_tail
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/mutation.log"
+          [ -f "$log" ] || exit 0
+          delimiter="log-$(openssl rand -hex 16)"
+          {
+            echo "log_tail<<$delimiter"
+            # iconv drops a character the byte cap cut in half, and exits 1 when it does.
+            tail -n 40 "$log" | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' | tail -c 20000 |
+              { iconv -c -f UTF-8 -t UTF-8 || true; }
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  alarm:
+    name: Report a red run in an issue
+    needs: mutation
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The only job that can write, and it runs no code from the repo.
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue, or comment on the open one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          LOG_TAIL: ${{ needs.mutation.outputs.log_tail }}
+        run: |
+          title="Mutation testing is red on $BRANCH"
+          body="$RUNNER_TEMP/body.md"
+          {
+            printf 'Mutation testing failed on `%s`.\n\n- Run: %s\n- Commit: %s\n\n' "$BRANCH" "$RUN_URL" "$SHA"
+            if [ -n "$LOG_TAIL" ]; then
+              # A tilde fence, so backticks in the log can't close it.
+              printf 'The end of the log:\n\n~~~~~~~~~~text\n%s\n~~~~~~~~~~\n' "$LOG_TAIL"
+            else
+              printf 'No log captured: the run failed before or outside `make mutation`.\n'
+            fi
+          } > "$body"
+          # A plain list matched on the exact title: GitHub's search index lags, so a search could
+          # miss an issue opened minutes ago and open a second one.
+          number=$(gh issue list --state open --label bug --limit 200 --json number,title |
+            jq -r --arg title "$title" '[.[] | select(.title == $title)][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$body"
+          else
+            gh issue create --title "$title" --label bug --body-file "$body"
+          fi
