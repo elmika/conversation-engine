@@ -67,11 +67,18 @@ checked by `scripts/lint.py` with the Python one. Exemptions only shrink
 `// eslint-disable-next-line <rule> -- #<issue>`, and ESLint fails one that no longer suppresses
 anything; remove it when you bring the function under the limit. Adding an exemption is Tier 1.
 
+**Type check:** `make typecheck` (the last part of `make lint`) runs mypy on the trees in `[tool.mypy]`
+(`app/`, `scripts/`, `.claude/hooks/`). Fix a new error in the code: guard the None, annotate the
+variable, or use a second name. The errors `app/` had when the check came in carry
+`# type: ignore[<code>]  # #<issue>` on their line, and `[tool.typecheck.ignores]` in `pyproject.toml`
+holds the count per file, which only goes down: when you fix one, remove its ignore and lower the
+count. Adding an ignore or raising a count is Tier 1.
+
 **CI:** `.github/workflows/ci.yml` (GitHub Actions) runs on every push. Backend: `ruff check`,
-`ruff format --check`, pytest. Frontend: `tsc --noEmit`, ESLint, Vitest, `next build`. Those two run Python/Node
+`ruff format --check`, the type check, layer contracts, pytest. Frontend: `tsc --noEmit`, ESLint, Vitest, `next build`. Those two run Python/Node
 directly on the runner, not Docker, so keep their Python/Node/uv versions in sync with the Dockerfiles.
 E2E: `make e2e` (Playwright, fake LLM), which does use Docker.
-The pre-push hook (below) runs these same ruff checks, so a lint/format failure stops the push
+The pre-push hook (below) runs these same ruff and type checks, so a failure stops the push
 rather than turning the PR red. Fix with `make format && make lint`.
 Branch protection requires checks by their exact job `name:` ("Backend (ruff + pytest)",
 "Frontend (typecheck + vitest + build)", "SonarCloud Code Analysis"). Renaming or splitting a CI job
@@ -110,8 +117,8 @@ required "SonarCloud Code Analysis" check. It only runs on PRs, not on branch pu
 positive is marked Safe/Accepted in the SonarCloud UI, with a reason, rather than worked around
 in code.
 `make hooks` (once per clone) installs `scripts/git-hooks/pre-push`, which blocks a direct push to
-`main` locally with the same pointer and runs CI's ruff checks via `uvx` (version pinned in `uv.lock`,
-no Docker needed).
+`main` locally with the same pointer and runs CI's ruff checks via `uvx` and its type check via
+`uv run` (versions pinned in `uv.lock`, no Docker needed).
 
 **Production build (both images):**
 ```bash

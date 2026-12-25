@@ -47,6 +47,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_compare_results import ResultsLog, read_prompts  # noqa: E402
@@ -79,7 +80,7 @@ DEFAULT_MODELS = ["gpt-5.4-pro", "gpt-5.6-luna"]
 # motivation, session length) in the order prompts/user-profile-collection.md asks
 # them. Deliberately varied industry/goal/technical-level so the comparison isn't
 # tuned to one course shape.
-PROFILES = [
+PROFILES: list[dict[str, Any]] = [
     {
         "label": "backend-engineer-pandas",
         "answers": [

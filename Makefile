@@ -1,4 +1,4 @@
-.PHONY: e2e hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
+.PHONY: e2e hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint typecheck format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
 
 IMAGE := conversation-engine
 # What `make lint` checks: tracked files, plus new ones git doesn't ignore.
@@ -69,11 +69,16 @@ check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) a
 	docker build -t $(IMAGE) . -q
 	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
-lint: ## Run ruff (with fix-it hints), the file-length check (.py and frontend .ts/.tsx), the doc-reference check, ruff's format check (Python blocks in Markdown too) and the frontend's ESLint on the working tree, new files included (mounts the repo into the images)
+lint: ## Run ruff (with fix-it hints), the file-length check (.py and frontend .ts/.tsx), the doc-reference check, ruff's format check (Python blocks in Markdown too) the frontend's ESLint and the type check on the working tree, new files included (mounts the repo into the images)
 	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
 	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
 	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python -m ruff format --check .
 	$(FRONTEND_RUN) sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm lint'
+	@$(MAKE) --no-print-directory typecheck
+
+typecheck: ## Type-check the trees in [tool.mypy] with mypy, and check that the ignored errors only go down ([tool.typecheck.ignores]); the last part of `make lint`
+	docker build -t $(IMAGE) . -q
+	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/typecheck.py --tracked-stdin
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
 	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python -m ruff format .

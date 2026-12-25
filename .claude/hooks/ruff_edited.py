@@ -21,16 +21,17 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 SOFT = {"F401", "F821", "F841", "E501"}
 
 
-def out(payload: dict) -> None:
+def out(payload: dict) -> NoReturn:
     print(json.dumps(payload))
     sys.exit(0)
 
 
-def context(text: str) -> None:
+def context(text: str) -> NoReturn:
     out({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}})
 
 
@@ -61,9 +62,10 @@ try:
 except ValueError:
     sys.exit(0)  # outside the repo: not our business
 
-ruff = ruff_cmd(root)
-if ruff is None:
+found = ruff_cmd(root)
+if found is None:
     context("ruff didn't run on this edit (no ruff or uvx on PATH). Run `make lint`.")
+ruff: list[str] = found
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
@@ -78,7 +80,7 @@ CODE = re.compile(r":\d+:\d+: ([A-Z]+\d+)")
 lines = [ln for ln in r.stdout.splitlines() if CODE.search(ln)]
 if not lines:
     context(f"ruff check didn't run cleanly on {path.name}:\n{(r.stdout + r.stderr).strip()}")
-soft = [ln for ln in lines if CODE.search(ln).group(1) in SOFT]
+soft = [ln for ln in lines if (m := CODE.search(ln)) and m.group(1) in SOFT]
 if len(soft) < len(lines):
     reason = "ruff check on the file you just edited:\n" + "\n".join(lines)
     try:  # the size-limit fix-it hints (shared with `make lint` and CI); never at the block's cost

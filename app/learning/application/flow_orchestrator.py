@@ -89,7 +89,7 @@ class LearningFlowOrchestrator:
             total_user_turns = sum(1 for m in (history or []) if m["role"] == "user")
             total_user_turns += sum(1 for m in (pending_messages or []) if m["role"] == "user")
             framing_required = (conv_meta or {}).get("framing_turns_required") or FRAMING_TURNS
-            phase = setup_phase_for_turn(total_user_turns, framing_required)
+            phase = setup_phase_for_turn(total_user_turns, framing_required)  # type: ignore[assignment]  # #147
 
             # The turn that CROSSES the threshold (total_user_turns first reaches
             # framing_required) is exactly the one _extend_framing_turns can't
@@ -145,7 +145,7 @@ class LearningFlowOrchestrator:
                         )
                     phase = SetupPhase.FRAMING
 
-            return resolve_setup_phase_prompt(flow_slug, phase)
+            return resolve_setup_phase_prompt(flow_slug, phase)  # type: ignore[arg-type]  # #147
 
         return flow_slug
 
