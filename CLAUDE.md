@@ -25,6 +25,8 @@ first: Chat, Identity, Learning, School (ADR 0011).
 - **Factory-setup sprint:** training branches PR into `factory-setup`. The user pushes and opens
   the PR: commit, and leave the PR body in a file. Report status and leave the merge decision to
   the user. Proving a check with planted violations: follow `docs/agents/planted-gate.md`.
+  Small retro fixes go on the same branch and into the same PR, with an `Outcome:` line under its
+  `Decision (<user>)` line naming them.
 - A user-facing change isn't done until the real flow has run against `make up`, not just the unit
   tests. Say what was exercised and what wasn't. Details are in the `verification-gate` skill.
 - **Updating `docs/features.md` is mandatory as the last step of any task that touches
