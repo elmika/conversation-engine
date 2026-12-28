@@ -32,7 +32,7 @@ class ConversationService:
     Routes become thin glue that validates input and formats HTTP/SSE responses.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # #93
         self,
         uow_factory: Callable[[], UnitOfWork],
         llm: LLMPort,
@@ -98,7 +98,7 @@ class ConversationService:
     def _make_conversation_name(self, prompt_name: str) -> str:
         """Build conversation name from the prompt name.
 
-        Module enrichment is a Layer 2 hook concern.
+        Module enrichment is a Learning hook concern.
         """
         return prompt_name
 
@@ -119,7 +119,7 @@ class ConversationService:
         slug = request_model or prompt_model or self._default_model
         return validate_model_slug(slug)
 
-    def _resolve_effective_prompt(
+    def _resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         uow,
         conversation_id: str,
@@ -145,8 +145,8 @@ class ConversationService:
         flow_slug = (conv_meta or {}).get("prompt_slug") or prompt_slug
         created_at = uow.repo.get_conversation_created_at(conversation_id)
 
-        # Phase selection is Layer 2 (learning-specific) state, never inferred
-        # by the model — see app.learning.flow_orchestrator.LearningFlowOrchestrator.
+        # Phase selection is Learning's state, never inferred
+        # by the model — see app.learning.application.flow_orchestrator.LearningFlowOrchestrator.
         effective_slug = self._flow.resolve_effective_prompt(
             flow_slug, conv_meta, created_at, history, pending_messages, uow=uow
         )
@@ -632,23 +632,11 @@ class ConversationService:
             uow.commit()
         return messages
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_update_session_length(conversation_id)
+    def after_turn(self, conversation_id: str) -> None:
+        """Run the learning flow's after-turn step. See LearningFlowPort.after_turn."""
+        self._flow.after_turn(conversation_id)
 
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_flag_objective_complete(conversation_id)
-
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_resume_from_closure(conversation_id)
-
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
-        """Best-effort background hook after a turn; delegates to the Layer 2 flow port."""
-        self._flow.maybe_extend_framing_turns(conversation_id)
-
-    def persist_stream_result(
+    def persist_stream_result(  # noqa: PLR0913  # #93
         self,
         uow: UnitOfWork,
         conversation_id: str,

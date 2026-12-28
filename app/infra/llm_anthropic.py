@@ -100,7 +100,7 @@ class AnthropicLLMAdapter:
         effective_model = model or self._model
         input_messages = _build_messages(messages)
         if not input_messages:
-            return LLMResult(
+            return LLMResult(  # type: ignore[typeddict-item]  # #147
                 text="",
                 model=effective_model,
                 ttfb_ms=0,
@@ -114,7 +114,7 @@ class AnthropicLLMAdapter:
                     response = self._client.messages.create(
                         model=effective_model,
                         system=instructions,
-                        messages=input_messages,
+                        messages=input_messages,  # type: ignore[arg-type]  # #147
                         max_tokens=self._max_output_tokens,
                         timeout=self._timeout,
                     )
@@ -165,7 +165,7 @@ class AnthropicLLMAdapter:
         effective_model = model or self._model
         input_messages = _build_messages(messages)
         if not input_messages:
-            return []
+            return []  # type: ignore[return-value]  # #147
 
         last_exc: Exception | None = None
         try:
@@ -204,7 +204,7 @@ class AnthropicLLMAdapter:
         with self._client.messages.stream(
             model=effective_model,
             system=instructions,
-            messages=input_messages,
+            messages=input_messages,  # type: ignore[arg-type]  # #147
             max_tokens=self._max_output_tokens,
             timeout=self._timeout,
         ) as stream:

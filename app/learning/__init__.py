@@ -1,7 +1,6 @@
-"""Layer 2 — Learning platform.
+"""Learning — the learning platform layer (ADR 0011).
 
-This package owns the learning-domain logic that sits above the generic
-conversation engine (Layer 1a/1b) but below school-level orchestration
-(Layer 3). It reads from the Layer 1b SlotResolver port and registers
-hooks/callbacks with the Layer 1b service.
+Sits above Chat and Identity and below School (not built). Its rings: domain (pure rules),
+application (the orchestrator Chat calls through LearningFlowPort, the close-triggered actions,
+Session storage over Chat's UnitOfWork port) and infra (file adapters).
 """

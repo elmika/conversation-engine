@@ -364,7 +364,7 @@ class SQLAlchemyConversationRepo(ConversationRepo):
         rows = self._session.execute(stmt).all()
         return self._sum_spend([tuple(r) for r in rows], price_fn)
 
-    def record_run(
+    def record_run(  # noqa: PLR0913  # #93
         self,
         conversation_id: str,
         assistant_message_id: int,

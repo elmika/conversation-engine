@@ -15,7 +15,8 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.domain.closure_continuation import mentions_continue_intent
 
 TEST_USER = "test-user"
 CID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"  # valid UUID (append_and_stream validates format)
@@ -53,8 +54,8 @@ class FakePromptRepo:
 
 class FakeLLM:
     def __init__(self, complete_text: str = "NONE") -> None:
-        # Used by both maybe_update_session_length ("session-length-extraction")
-        # and maybe_resume_from_closure ("closure-continue-extraction") — tests
+        # Used by both the length check ("session-length-extraction") and the
+        # keep-going check ("closure-continue-extraction") — tests
         # that need a specific verdict set this directly.
         self.complete_text = complete_text
         self.complete_calls: list = []
@@ -177,13 +178,43 @@ def test_resume_from_closure_unlatches_and_extends_on_continue_intent(uow_factor
         learner_reply="actually can we keep going, I want to cover more",
     )
     llm = FakeLLM(complete_text="YES")
-    _service(uow_factory, llm).maybe_resume_from_closure(CID)
+    _service(uow_factory, llm).after_turn(CID)
 
     with uow_factory() as uow:
         conv = uow.repo.get_conversation(CID, TEST_USER)
     assert conv["objective_met"] is False
     assert conv["session_length_minutes"] == 130  # 120 + CONTINUE_EXTENSION_MINUTES(10)
     assert len(llm.complete_calls) == 1
+
+
+@pytest.mark.parametrize("reply", [None, ""])
+def test_an_empty_reply_never_asks_to_keep_going(reply):
+    assert mentions_continue_intent(reply) is False
+
+
+def test_keep_going_check_asks_the_pinned_model_about_the_closure_reply(uow_factory):
+    # ADR 0004: the check runs on its prompt's recorded model, over just the Closure
+    # message and the learner's answer to it, as an assistant/user pair.
+    _seed_closure_turn(
+        uow_factory,
+        objective_met=True,
+        session_length_minutes=120,
+        learner_reply="actually can we keep going, I want to cover more",
+    )
+    llm = FakeLLM(complete_text="YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.complete_calls == [
+        (
+            "CONTINUE?",
+            [
+                {"role": "assistant", "content": "closure invite — click End Session"},
+                {"role": "user", "content": "actually can we keep going, I want to cover more"},
+            ],
+            "gpt-5.4-nano",
+        )
+    ]
 
 
 def test_resume_from_closure_noop_when_model_says_no(uow_factory):
@@ -196,7 +227,7 @@ def test_resume_from_closure_noop_when_model_says_no(uow_factory):
         learner_reply="actually, thanks, that's enough for today",
     )
     llm = FakeLLM(complete_text="NO")
-    _service(uow_factory, llm).maybe_resume_from_closure(CID)
+    _service(uow_factory, llm).after_turn(CID)
 
     with uow_factory() as uow:
         conv = uow.repo.get_conversation(CID, TEST_USER)
@@ -216,7 +247,7 @@ def test_resume_from_closure_skips_model_call_without_continue_hint(uow_factory)
     llm = FakeLLM(
         complete_text="YES"
     )  # would flip if called — proves the pre-filter, not the model, gated this
-    _service(uow_factory, llm).maybe_resume_from_closure(CID)
+    _service(uow_factory, llm).after_turn(CID)
 
     with uow_factory() as uow:
         conv = uow.repo.get_conversation(CID, TEST_USER)
@@ -233,5 +264,5 @@ def test_resume_from_closure_noop_when_not_actually_in_closure(uow_factory):
         learner_reply="let's keep going",
     )
     llm = FakeLLM(complete_text="YES")
-    _service(uow_factory, llm).maybe_resume_from_closure(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert llm.complete_calls == []

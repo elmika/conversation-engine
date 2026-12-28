@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n(.*)", re.DOTALL)
 
 
-def _parse_md(content: str) -> tuple[dict[str, str], str] | None:
+def parse_frontmatter(content: str) -> tuple[dict[str, str], str] | None:
     """Parse YAML frontmatter and body from a markdown string. Returns (meta, body) or None."""
     m = _FRONTMATTER_RE.match(content)
     if not m:
@@ -41,7 +41,7 @@ def seed_prompts_from_directory(directory: Path, session: Session) -> None:
     for path in sorted(directory.glob("*.md")):
         slug = path.stem
         content = path.read_text(encoding="utf-8")
-        parsed = _parse_md(content)
+        parsed = parse_frontmatter(content)
         if parsed is None:
             logger.warning("Skipping %s: missing or invalid frontmatter", path.name)
             continue

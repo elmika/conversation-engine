@@ -1,0 +1,11 @@
+{
+  "api-import": [
+    "app/page.tsx",
+    "components/UserIdGate.tsx",
+    "components/admin/AdminConversationsTable.tsx",
+    "components/admin/AdminTokenGate.tsx",
+    "components/admin/DeletePromptDialog.tsx",
+    "components/admin/PromptDialog.tsx",
+    "components/chat/ChatShell.tsx"
+  ]
+}

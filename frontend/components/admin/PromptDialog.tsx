@@ -41,6 +41,7 @@ export function PromptDialog({ open, onOpenChange, prompt, initialValues }: Prom
   const updateMutation = useUpdatePrompt();
   const isPending = createMutation.isPending || updateMutation.isPending;
 
+  // eslint-disable-next-line complexity -- #129
   useEffect(() => {
     if (open) {
       setSlug(prompt?.slug ?? initialValues?.slug ?? "");

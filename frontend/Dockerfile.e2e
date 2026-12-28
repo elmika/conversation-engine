@@ -1,0 +1,20 @@
+# The Playwright runner for `make e2e` (docker-compose.e2e.yml).
+# Keep the image version equal to @playwright/test in package.json: each release only drives the
+# browsers it shipped with.
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+
+# Exact pnpm version = "packageManager" in package.json, as in Dockerfile.
+RUN npm install -g --ignore-scripts pnpm@9.15.4
+
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+COPY playwright.config.ts ./
+COPY e2e/ e2e/
+
+# The image's non-root user can write only the report folder. scripts/e2e.sh copies it out.
+RUN mkdir e2e-output && chown pwuser:pwuser e2e-output
+USER pwuser
+
+CMD ["node_modules/.bin/playwright", "test"]

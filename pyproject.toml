@@ -20,9 +20,12 @@ dependencies = [
 # with `uv add` / `uv remove`, or edit here and run `uv lock`. CI fails if uv.lock is out of date.
 [dependency-groups]
 dev = [
+    "import-linter>=2.5.2",
+    "mutmut==3.10.0 ; python_full_version >= '3.10'",
+    "mypy==2.5.0 ; python_full_version >= '3.10'",
     "pytest>=8.0",
     "pytest-asyncio>=0.24.0",
-    "ruff==0.17.4",
+    "ruff==0.17.7",
 ]
 
 [tool.uv]
@@ -38,17 +41,216 @@ packages = ["app"]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
+# Mutation testing (`make mutation`, runs inside the test image). Scope: the Learning and Identity
+# layers, each scored on its own (scripts/mutation_score.py). The rest of app/ and what the tests
+# read (prompts/, scripts/, e2e/) are copied unmutated into mutants/.
+# mutmut skips decorated functions. So Identity's score says nothing about the three properties
+# that hold the consent check: User.consent_standing, has_consented and consented_at
+# (app/identity/domain/user.py). tests/test_user.py covers them.
+[tool.mutmut]
+# transaction.py is the persistence plumbing Learning's and Identity's repositories share: it is
+# scored on its own line, against the same bar.
+source_paths = ["app/learning/", "app/identity/", "app/infra/persistence/transaction.py"]
+also_copy = ["app/", "prompts/", "scripts/", "e2e/"]
+# These test the repo's tooling, so they can't kill a mutant in app/. The first two and the last
+# need .claude/hooks/ (test_frontend_lint_contract.py through scripts/lint.py), which the image
+# doesn't have (#109), and mutmut stops at the first test file it can't import. The third would run
+# ruff over mutmut's generated code.
+pytest_add_cli_args = [
+    "--ignore=tests/test_lint.py",
+    "--ignore=tests/test_architecture.py",
+    "--ignore=tests/test_undefined_names.py",
+    "--ignore=tests/test_frontend_lint_contract.py",
+]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+# Architecture contracts. Run them with `make check-layers` (scripts/check_layers.py adds the
+# known-folders check and the fix-it messages, and reads the layer map from here).
+# Layer model: .claude/skills/backend-architecture/SKILL.md.
+[tool.importlinter]
+root_packages = ["app"]
+include_external_packages = true
+
+# The layer model is ADR 0011 (docs/adr/0011-four-layers-each-with-its-own-rings.md): four layers,
+# each with the rings domain < application < infra. scripts/check_layers.py runs these and prints
+# the fix. A ring folder exists only once it has code, so rings are optional "(…)" and domain rings
+# are named by wildcard ("app.*.domain"): import-linter 2.17 rejects a literal module that doesn't
+# exist, but a wildcard that matches nothing is fine.
+
+# Highest first: the API edge, then Learning, Identity, Chat. Modules joined by ":" share a layer.
+[[tool.importlinter.contracts]]
+id = "layers"
+name = "A lower layer never imports a higher one"
+type = "layers"
+layers = [
+    "app.api : app.main",
+    "app.learning",
+    "app.identity",
+    "app.application : app.domain : app.infra",
+]
+
+# A new layer is one more container.
+[[tool.importlinter.contracts]]
+id = "rings"
+name = "Inside Identity and Learning, a ring never imports an outer ring"
+type = "layers"
+containers = ["app.identity", "app.learning"]
+layers = ["(infra)", "(application)", "(domain)"]
+
+[[tool.importlinter.contracts]]
+id = "chat-rings"
+name = "Inside Chat, a ring never imports an outer ring"
+type = "layers"
+layers = ["app.infra", "app.application", "app.domain"]
+
+# One contract per layer that sits above another: each lists every lower layer's infra.
+[[tool.importlinter.contracts]]
+id = "learning-lower-infra"
+name = "Learning never imports a lower layer's infra"
+type = "forbidden"
+source_modules = ["app.learning"]
+forbidden_modules = ["app.infra", "app.identity.infra"]
+# The one shared piece of persistence plumbing (ADR 0011, Consequences).
+ignore_imports = ["app.learning.infra.* -> app.infra.persistence.transaction"]
+# A copy of app/ without Learning's infra (tests/test_architecture.py) leaves it unmatched: warn.
+# tests/test_route_contract.py fails instead when it matches no import.
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+id = "identity-lower-infra"
+name = "Identity never imports a lower layer's infra"
+type = "forbidden"
+source_modules = ["app.identity"]
+forbidden_modules = ["app.infra"]
+# The one shared piece of persistence plumbing (ADR 0011, Consequences).
+ignore_imports = ["app.identity.infra.* -> app.infra.persistence.transaction"]
+
+# Routes stay thin (ADR 0011): they call an application service and never touch an adapter.
+# Adapters are wired in app/main.py and app/api/dependencies.py. The ignore_imports are today's
+# imports, frozen by tests/test_route_contract.py: move them behind a service, never add one (#118).
+[[tool.importlinter.contracts]]
+id = "route-infra"
+name = "A route module never imports infra"
+type = "forbidden"
+source_modules = ["app.api.routes", "app.api.onboarding_routes"]
+forbidden_modules = ["app.infra", "app.*.infra"]
+allow_indirect_imports = true   # routes -> dependencies -> infra is the wiring, by design
+# A copy of app/ without a ring (tests/test_architecture.py) leaves a line unmatched: warn, not
+# fail. tests/test_route_contract.py fails instead when a line matches no import in its route.
+unmatched_ignore_imports_alerting = "warn"
+ignore_imports = [
+    "app.api.routes -> app.infra.persistence.db",
+    "app.api.routes -> app.infra.persistence.repo_prompt",
+    "app.api.routes -> app.infra.persistence.unit_of_work",
+    "app.api.routes -> app.infra.slot_resolver_files",
+    "app.api.routes -> app.learning.infra.summary_snapshot",
+    "app.api.onboarding_routes -> app.infra.slot_resolver_files",
+]
+
+[[tool.importlinter.contracts]]
+id = "pure-domain"
+name = "Domain rings import no framework and do no IO"
+type = "forbidden"
+source_modules = ["app.domain", "app.*.domain"]
+forbidden_modules = [
+    "app.settings",
+    # frameworks and clients
+    "anthropic", "fastapi", "httpx", "openai", "pydantic", "pydantic_settings", "requests",
+    "sqlalchemy", "starlette", "uvicorn",
+    # IO in the standard library
+    "asyncio", "http", "io", "os", "pathlib", "shutil", "socket", "sqlite3", "subprocess",
+    "tempfile", "urllib",
+]
+
+# Chat's domain is held to the same by chat-rings and layers.
+[[tool.importlinter.contracts]]
+id = "domain-imports-domain"
+name = "A domain ring imports only domain rings: its own layer's and lower layers'"
+type = "forbidden"
+source_modules = ["app.*.domain"]
+forbidden_modules = [
+    "app.api", "app.main", "app.settings",
+    "app.application", "app.infra", "app.*.application", "app.*.infra",
+]
 
 [tool.ruff]
 line-length = 100
 target-version = "py39"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "C4"]
+# C901, PLR0913 and PLR0915 are size limits (ruff's defaults, set explicitly below). The fix-it
+# hint for each is printed by scripts/lint.py, which `make lint` and CI run. TID251 is the
+# banned-api list below. An existing violation is exempted on its own line,
+# `# noqa: <RULE>  # #<issue>`, never per file, so new code in the same file is still checked.
+select = ["E", "F", "I", "UP", "B", "C4", "C901", "PLR0913", "PLR0915", "TID251"]
 ignore = ["UP045"]  # Optional[X] kept for Python 3.9 compatibility
 [tool.ruff.lint.per-file-ignores]
 "app/api/routes.py" = ["B008"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-statements = 50
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"tests.conftest".msg = "pytest loads conftest under its own name, so this import gives a second copy of its classes (#77). Import shared values and doubles from tests.support instead, and put new ones there."
+"conftest".msg = "pytest loads conftest itself, so this import gives a second copy of its classes (#77). Import shared values and doubles from tests.support instead, and put new ones there."
+
+# File length, checked by scripts/lint.py (ruff has no rule for it). A file over max-lines is
+# allowed only with a ceiling: its length when the limit came in, plus the issue that will split
+# it. It may not grow past the ceiling, and when it shrinks, the ceiling must come down to match.
+# frontend-max-lines covers tracked frontend .ts/.tsx files, tests included (BR-3).
+[tool.lint-limits]
+max-lines = 500
+frontend-max-lines = 300
+
+[tool.lint-limits.ceilings]
+"app/api/routes.py" = { lines = 1645, issue = 67 }
+"app/application/services.py" = { lines = 671, issue = 93 }
+"tests/test_claude_hooks.py" = { lines = 692, issue = 91 }
+"frontend/components/chat/ChatShell.tsx" = { lines = 490, issue = 129 }
+"frontend/hooks/useStreamingChat.ts" = { lines = 357, issue = 129 }
+"frontend/lib/api-client.ts" = { lines = 398, issue = 129 }
+"frontend/tests/components/ChatShell.test.tsx" = { lines = 313, issue = 129 }
+
+# Types, checked by `make typecheck` (scripts/typecheck.py runs mypy, then counts the ignores).
+# scripts/typecheck.py reads `files` too, so both halves cover the same trees.
+[tool.mypy]
+files = ["app", "scripts", ".claude/hooks"]
+mypy_path = ["scripts", ".claude/hooks"]
+# Fixed, so the Mac, the image and CI agree. mypy can't check as 3.9, and nothing runs on it (#149).
+python_version = "3.11"
+platform = "linux"
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+enable_error_code = ["ignore-without-code"]
+
+# app/ may leave a function without annotations; its body is still checked.
+[[tool.mypy.overrides]]
+module = "app.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+# The errors app/ had when the check came in (#97), each ignored on its own line with
+# `# type: ignore[<code>]  # #<issue>`. A count may only go down: fix a type, remove its ignore,
+# lower the count. A new entry or a higher count needs an issue and the user's sign-off.
+[tool.typecheck.ignores]
+"app/api/onboarding_routes.py" = { ignores = 1, issue = 147 }
+"app/api/routes.py" = { ignores = 15, issue = 147 }
+"app/infra/llm_anthropic.py" = { ignores = 4, issue = 147 }
+"app/infra/llm_openai.py" = { ignores = 4, issue = 147 }
+"app/infra/logging.py" = { ignores = 4, issue = 147 }
+"app/infra/persistence/db.py" = { ignores = 2, issue = 147 }
+"app/learning/application/flow_orchestrator.py" = { ignores = 2, issue = 147 }
+"app/learning/domain/closure_continuation.py" = { ignores = 1, issue = 147 }
+"app/learning/domain/objective_guard.py" = { ignores = 1, issue = 147 }
+"app/main.py" = { ignores = 2, issue = 147 }

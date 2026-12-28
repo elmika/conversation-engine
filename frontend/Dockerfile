@@ -22,15 +22,16 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 # ---- dev: mount source via volume, run next dev ----
 FROM base AS dev
 WORKDIR /app
-# node_modules come from the named volume populated by the deps stage or
-# by running `docker compose run --rm frontend pnpm install`
+# node_modules live in a named volume that outlives the image, so every start brings them in line
+# with the lockfile (about two seconds when nothing changed). confirm-modules-purge=false: pnpm replaces
+# an outdated node_modules without asking, because there may be no terminal to answer in.
 EXPOSE 3000
 ENV NODE_ENV=development
 # WATCHPACK_POLLING: enable only if hot-reload stops working without it.
 # Docker Desktop with VirtioFS supports native filesystem events, so polling
 # is usually unnecessary and adds latency to each rebuild.
 # ENV WATCHPACK_POLLING=true
-CMD ["sh", "-c", "[ -d node_modules/.pnpm ] || pnpm install && pnpm dev"]
+CMD ["sh", "-c", "pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm dev"]
 
 # ---- builder: production build ----
 FROM base AS builder

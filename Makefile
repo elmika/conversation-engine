@@ -1,6 +1,11 @@
-.PHONY: hooks merge up down build test test-backend test-frontend test-watch check-layers lint format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
+.PHONY: e2e hooks merge up down build test test-backend mutation test-frontend test-watch check-layers lint typecheck format backup usage help deploy deploy-backend deploy-frontend fly-stop fly-start
 
 IMAGE := conversation-engine
+# What `make lint` checks: tracked files, plus new ones git doesn't ignore.
+LINT_FILES := git ls-files --cached --others --exclude-standard
+# One-off frontend commands. --no-deps: the frontend service depends on api, which would start the
+# development API on the real data/ and leave it running (#74).
+FRONTEND_RUN := docker compose run --rm --no-deps frontend
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -20,15 +25,25 @@ logs: ## Follow logs for both services
 
 test: test-backend test-frontend ## Run all tests
 
-test-backend: ## Run backend tests (builds image first)
-	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE) python -m pytest -v
+# TRACKED_FILES: git in the container can see an empty index while the host replaces it (#99).
+test-backend: ## Run backend tests on the working tree (T=tests/test_chat.py for a subset; mounted, the build only refreshes deps)
+	docker build -t $(IMAGE) . -q
+	docker run --rm -v "$(CURDIR)":/src -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+		-e TRACKED_FILES="$$(git ls-files)" \
+		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+		$(IMAGE) python -m pytest -q -p no:cacheprovider $(T)
 
-test-frontend: ## Run frontend tests
-	docker compose run --rm frontend pnpm test
+mutation: ## Mutation-test app/learning/ and app/identity/ (scope: [tool.mutmut]) and score each against the 85% bar; the last line gives the result
+	@IMAGE=$(IMAGE) ./scripts/mutation.sh
+
+test-frontend: ## Run frontend tests (first brings node_modules in line with the lockfile)
+	$(FRONTEND_RUN) sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm test'
+
+e2e: ## Run the browser tests (Playwright) on a throwaway stack with a fake LLM; report in e2e-output/; the last line gives the result
+	./scripts/e2e.sh
 
 test-watch: ## Run frontend tests in watch mode
-	docker compose run --rm frontend pnpm test:watch
+	$(FRONTEND_RUN) pnpm test:watch
 
 smoke: ## Live smoke test of the course-session lifecycle (needs `make up` + real OPENAI_API_KEY; makes real LLM calls)
 	python3 scripts/smoke_lesson_lifecycle.py
@@ -50,18 +65,27 @@ backup: ## Backup the SQLite database to data/backups/ with a timestamp
 	mkdir -p data/backups
 	@ts=$$(date +%Y%m%d-%H%M%S); sqlite3 data/chat.db .dump > data/backups/chat-$$ts.sql && echo "Backup saved to data/backups/chat-$$ts.sql"
 
-check-layers: ## Enforce architecture layer rules (no upward imports)
+check-layers: ## Enforce the layer contracts in pyproject.toml (import-linter) and the known folders
 	docker build -t $(IMAGE) . -q
-	docker run --rm $(IMAGE) python -m pytest tests/test_architecture.py -v
+	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/check_layers.py
 
-lint: ## Run ruff linter on the working tree (mounts the repo into the image)
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff check .
+lint: ## Run ruff (with fix-it hints), the file-length check (.py and frontend .ts/.tsx), the doc-reference check, ruff's format check (Python blocks in Markdown too) the frontend's ESLint and the type check on the working tree, new files included (mounts the repo into the images)
+	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/lint.py --tracked-stdin
+	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/check_doc_refs.py --tracked-stdin
+	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python -m ruff format --check .
+	$(FRONTEND_RUN) sh -c 'pnpm install --frozen-lockfile --ignore-scripts --config.confirm-modules-purge=false && pnpm lint'
+	@$(MAKE) --no-print-directory typecheck
+
+typecheck: ## Type-check the trees in [tool.mypy] with mypy, and check that the ignored errors only go down ([tool.typecheck.ignores]); the last part of `make lint`
+	docker build -t $(IMAGE) . -q
+	$(LINT_FILES) | docker run --rm -i -v "$(CURDIR)":/src -w /src $(IMAGE) python scripts/typecheck.py --tracked-stdin
 
 format: ## Run ruff formatter on the working tree (mounts the repo into the image)
-	docker run --rm -v "$(PWD)":/src -w /src $(IMAGE) python -m ruff format .
+	docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE) python -m ruff format .
 
-hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main)
+hooks: ## Install the repo's git hooks (pre-push blocks direct pushes to main); new branches track only a same-named remote
 	git config core.hooksPath scripts/git-hooks
+	git config branch.autoSetupMerge simple
 
 merge: ## Merge BRANCH into main via a GitHub PR once its CI passes (merge commit, like --no-ff)
 	@test -n "$(BRANCH)" || { echo "usage: make merge BRANCH=<branch>"; exit 1; }

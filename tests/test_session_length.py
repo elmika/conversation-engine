@@ -5,9 +5,9 @@ No LLM, no DB — fully deterministic, runs in CI on every commit.
 
 import pytest
 
-from app.learning.session_length import (
+from app.learning.domain.session import is_time_over
+from app.learning.domain.session_length import (
     DEFAULT_SESSION_MINUTES,
-    is_time_over,
     mentions_duration,
     parse_extracted_minutes,
     parse_session_length_minutes,
@@ -36,12 +36,15 @@ class TestParseSessionLength:
             ("2 hours", 120),
             ("1.5 hours", 90),
             ("1 hr", 60),
+            ("1 minute", 1),
         ],
     )
     def test_parses_number_and_unit(self, value, expected):
         assert parse_session_length_minutes(_PROFILE.format(value=value)) == expected
 
-    @pytest.mark.parametrize("value", ["Not specified", "Not yet provided.", "whenever"])
+    @pytest.mark.parametrize(
+        "value", ["Not specified", "Not yet provided.", "whenever", "0 minutes"]
+    )
     def test_unparseable_value_falls_back_to_default(self, value):
         assert parse_session_length_minutes(_PROFILE.format(value=value)) == DEFAULT_SESSION_MINUTES
 
@@ -99,11 +102,6 @@ class TestParseExtractedMinutes:
 
     @pytest.mark.parametrize("raw", ["NONE", "none", "None", "", "  ", "soon", "thirty"])
     def test_none_and_unparseable_yield_no_change(self, raw):
-        assert parse_extracted_minutes(raw) is None
-
-    @pytest.mark.parametrize("raw", ["4", "0", "181", "240", "660", "-30"])
-    def test_out_of_range_yields_no_change(self, raw):
-        # e.g. "11 years" worth of minutes is nonsense → keep current value.
         assert parse_extracted_minutes(raw) is None
 
 

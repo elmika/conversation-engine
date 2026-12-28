@@ -3,9 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.learning.summary_snapshot import load_summary_snapshot, save_summary_snapshot
+from app.learning.infra.summary_snapshot import load_summary_snapshot, save_summary_snapshot
 from app.main import app as main_app
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 
 @pytest.fixture
@@ -70,6 +70,15 @@ def test_snapshot_round_trip(tmp_path) -> None:
     save_summary_snapshot(str(tmp_path), "user-1", "conv-1", summary)
     assert load_summary_snapshot(str(tmp_path), "user-1", "conv-1") == summary
     assert load_summary_snapshot(str(tmp_path), "user-1", "conv-2") is None
+
+
+def test_a_learners_later_sessions_each_keep_a_snapshot(tmp_path) -> None:
+    first = {"course_name": "Pandas", "modules": [], "next_step": "Module 1"}
+    second = {"course_name": "Pandas", "modules": [], "next_step": "Module 2"}
+    save_summary_snapshot(str(tmp_path), "user-1", "conv-1", first)
+    save_summary_snapshot(str(tmp_path), "user-1", "conv-2", second)
+    assert load_summary_snapshot(str(tmp_path), "user-1", "conv-1") == first
+    assert load_summary_snapshot(str(tmp_path), "user-1", "conv-2") == second
 
 
 @pytest.mark.parametrize(("user_id", "conversation_id"), [("..", "c"), ("u", "../x"), ("u/v", "c")])

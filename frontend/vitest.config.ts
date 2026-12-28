@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    include: ["tests/**/*.test.{ts,tsx}"], // e2e/ belongs to Playwright (make e2e)
     setupFiles: ["./tests/setup.ts"],
     testTimeout: 15000,
   },

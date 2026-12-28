@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.application.ports import LLMResult, StreamEvent
 from app.domain.prompt_template import PromptTemplateError
 from app.main import app as main_app
-from tests.conftest import ADMIN_HEADERS, TEST_USER
+from tests.support import ADMIN_HEADERS, TEST_USER
 
 # ── Helpers & fixtures ─────────────────────────────────────────────────────────
 

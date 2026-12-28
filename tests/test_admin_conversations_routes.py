@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.application.ports import LLMResult
 from app.main import app as main_app
-from tests.conftest import ADMIN_HEADERS
+from tests.support import ADMIN_HEADERS
 
 USER_A = "admin-conv-test-user-a"
 USER_B = "admin-conv-test-user-b"

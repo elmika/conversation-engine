@@ -5,7 +5,7 @@ No LLM, no DB — fully deterministic, runs in CI on every commit.
 
 import pytest
 
-from app.learning.setup_flow import (
+from app.learning.domain.setup_flow import (
     FRAMING_TURNS,
     SetupPhase,
     is_setup_flow,
@@ -59,7 +59,7 @@ class TestSetupPhaseForTurn:
 
 
 class TestSetupPhaseForTurnWithExtendedRequirement:
-    """framing_turns_required raises the bar — see app.learning.framing_answer_check."""
+    """framing_turns_required raises the bar — see app.learning.domain.framing_answer_check."""
 
     def test_defaults_to_the_fixed_constant(self):
         assert setup_phase_for_turn(FRAMING_TURNS) is SetupPhase.OUTLINE  # default param

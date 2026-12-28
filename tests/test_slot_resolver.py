@@ -1,4 +1,4 @@
-"""Unit tests for FileSlotResolver (Layer 1b file-based slot resolver)."""
+"""Unit tests for FileSlotResolver (Chat's file-based slot resolver)."""
 
 from app.infra.slot_resolver_files import FileSlotResolver
 

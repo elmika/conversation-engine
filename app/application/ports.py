@@ -6,12 +6,20 @@ from types import TracebackType
 from typing import Optional, Protocol, TypedDict
 
 
+class StorageConflict(Exception):
+    """A save clashed with a row stored since the caller last looked, so nothing was saved.
+
+    Repositories raise it without saying what clashed. The service looks again and lets the domain
+    decide, so a lost race gets the same answer as a plain repeat.
+    """
+
+
 class SlotResolver(Protocol):
     """Port for resolving prompt template slot tags to content strings.
 
-    Layer 1b owns this interface. Layer 2 provides the concrete adapter that
-    reads from its domain tables. Layer 1b ships a default FileSlotResolver
-    so the engine works standalone without any upper layer bound.
+    Chat owns this interface. A higher layer (Learning) may provide an adapter
+    that reads from its own tables. Chat ships a default FileSlotResolver so
+    the engine works standalone without any higher layer bound.
     """
 
     def resolve(self, tag: str) -> Optional[str]:
@@ -20,16 +28,16 @@ class SlotResolver(Protocol):
 
 
 class LearningFlowPort(Protocol):
-    """Port for learning-specific (Layer 2) turn logic.
+    """Port for Learning's turn logic.
 
-    ConversationService (Layer 1b) reaches learning concepts — lesson/setup
+    ConversationService (Chat) reaches learning concepts — lesson/setup
     phases, session-length capture, the objective guard — only through this
-    seam, never by importing app.learning directly. See CLAUDE.md "Layer
-    model". Layer 1b ships NullLearningFlow below so the engine works
-    standalone without any upper layer bound, mirroring SlotResolver above.
+    seam, never by importing app.learning directly (ADR 0011). Chat ships
+    NullLearningFlow below so the engine works standalone without any higher
+    layer bound, mirroring SlotResolver above.
     """
 
-    def resolve_effective_prompt(
+    def resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         flow_slug: Optional[str],
         conv_meta: Optional[dict],
@@ -55,31 +63,29 @@ class LearningFlowPort(Protocol):
         """Return minutes to seed on a new conversation of this flow, or None if not applicable."""
         ...
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
-        ...
+    def after_turn(self, conversation_id: str) -> None:
+        """Do whatever the turn that just ended calls for, such as moving a Session to Closure.
 
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
-        ...
+        Call it once per turn, after the learner's message and the reply are both stored: it reads
+        them back. Its effects show from the next turn on.
 
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
-        ...
-
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
-        """Best-effort background hook; must never raise."""
+        - Returns nothing and never raises. A part that fails is logged and the rest still runs.
+        - Safe on any conversation. It does nothing when nothing applies, so don't check first.
+        - Which checks run, and in what order, is internal. Don't rely on it.
+        - Makes blocking LLM calls: run it off the event loop, and don't make the learner wait.
+        - Opens its own units of work: never call it from inside an open one.
+        """
         ...
 
 
 class NullLearningFlow:
     """Default LearningFlowPort: every conversation is treated as a flat, phase-less prompt.
 
-    Lets ConversationService run as a standalone chat engine with no Layer 2
+    Lets ConversationService run as a standalone chat engine with no Learning
     bound — the counterpart to FileSlotResolver's role for SlotResolver.
     """
 
-    def resolve_effective_prompt(
+    def resolve_effective_prompt(  # noqa: PLR0913  # #93
         self,
         flow_slug: Optional[str],
         conv_meta: Optional[dict],
@@ -93,16 +99,7 @@ class NullLearningFlow:
     def initial_session_length_minutes(self, flow_slug: Optional[str]) -> Optional[int]:
         return None
 
-    def maybe_update_session_length(self, conversation_id: str) -> None:
-        return None
-
-    def maybe_flag_objective_complete(self, conversation_id: str) -> None:
-        return None
-
-    def maybe_resume_from_closure(self, conversation_id: str) -> None:
-        return None
-
-    def maybe_extend_framing_turns(self, conversation_id: str) -> None:
+    def after_turn(self, conversation_id: str) -> None:
         return None
 
 
@@ -200,7 +197,7 @@ class ConversationRepo(Protocol):
         """
         ...
 
-    def record_run(
+    def record_run(  # noqa: PLR0913  # #93
         self,
         conversation_id: str,
         assistant_message_id: int,

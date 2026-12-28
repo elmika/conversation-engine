@@ -190,6 +190,9 @@ def _run_course_session_closure(
             {"prompt_slug": "course-session-init"},
         )
         cid = init.get("conversation_id")
+        if cid is None:  # an error, so the run is reported and never recorded as a result
+            error = init.get("error") or "init returned no conversation_id"
+            return {"turns": [{**_turn_summary(init), "error": error}], "turn_models": []}
         # one unvaried core turn, then force time-over and let the target model handle closure
         post_sse(
             f"{base}/admin/u/{uid}/conversations/{cid}/stream",
@@ -234,7 +237,7 @@ _SCENARIO_PROMPTS = {
 }
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0915  # #95
     ap = argparse.ArgumentParser(description="Compare candidate models on the chat-latency tier.")
     ap.add_argument("--base-url", default="http://localhost:8000")
     ap.add_argument("--db", default="data/chat.db", help="path to the SQLite DB (host side)")

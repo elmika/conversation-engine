@@ -176,7 +176,7 @@ already use for chat text) instead of dropping it into a raw `<span>`, so `**bol
 correctly. (2) Module completion status wasn't available in the data at all — the in-chat module
 list gets its ✓/→ markers from the LLM reading the Progress section live, but the summary card's
 `modules` field was just a flat list of titles with no status. `build_session_summary()`
-(`app/learning/session_summary.py`) now also scans the Progress section for the highest `Module
+(`app/learning/application/session_summary.py`) now also scans the Progress section for the highest `Module
 N` it names (the same section the LLM is instructed to treat as sole source of truth) and tags
 each module `done` / `current` / `upcoming` accordingly; `status` is `null` when the Progress
 section names no module (e.g. before the first session). `SessionSummarySchema`/`SessionSummary`
@@ -234,7 +234,7 @@ error.
 
 **Fix shipped**, at both layers: (1) Frontend (`ChatShell.tsx`) now also requires
 `localMessages` to contain at least `SETUP_FRAMING_TURNS` (4) user messages before rendering the
-button — mirrors `FRAMING_TURNS`/`setup_phase_for_turn()` in `app/learning/setup_flow.py`. (2)
+button — mirrors `FRAMING_TURNS`/`setup_phase_for_turn()` in `app/learning/domain/setup_flow.py`. (2)
 Backend (`complete_setup_route` in `app/api/routes.py`) independently recomputes the same
 `setup_phase_for_turn()` from the conversation's actual message count and returns 400 if the
 framing phase isn't finished — this is the real safety net, since it can't be bypassed by a
@@ -383,8 +383,8 @@ learner starts anonymously exactly as today and can *claim* that profile later.
   already claimed: rejected.
 
 **Constraints and open questions:**
-- Keep `user_id` an opaque, PII-free string at L1a (an existing design decision). Email and login
-  live in a separate accounts table at L2 or above that maps account → `user_id`(s).
+- Keep `user_id` an opaque, PII-free string in Chat (an existing design decision). Email and login
+  live in a separate accounts table in Identity that maps account → `user_id`(s) (ADR 0011).
 - An email address is new personal data. Update the consent screen and `docs/features.md`, and
   revisit the deferred GDPR items (deletion, export), since an account makes them askable.
 - Auth method: email magic link vs. OAuth (Google) vs. passkeys. Prefer a library in the Next.js
@@ -422,8 +422,9 @@ Actions minutes on standard hosted runners are free and unlimited. No new servic
 2. **Frontend job:** `pnpm install` (cached), typecheck/lint, and Vitest.
 3. Run both on every push and PR to `main`. Add a status badge, and make the checks required for
    merging into `main` (branch protection).
-4. **Later:** add Playwright Tier 1 (the E2E track below) as a third job once it exists. Tier 2 (real
-   model, real key) runs as a manual/nightly workflow with the key in Actions secrets.
+4. Playwright Tier 1 (the E2E track below) is the third job, `E2E (Playwright)`, since 2026-12-18.
+   **Later:** Tier 2 (real model, real key) as a manual/nightly workflow with the key in Actions
+   secrets.
 5. **Not in scope: CD.** Deploys stay a manual `fly deploy`: prod is offline by choice, and the
    deploy is a deliberate decision. Revisit a deploy-on-tag workflow when prod comes back.
 
@@ -506,7 +507,7 @@ comes later, with or after #17.
   Mika wants to internalize this framework, not just file it — read it against something already
   half-known rather than cold, so do this the next time SkillForge's architecture is being
   consolidated or reviewed end-to-end: go component by component, note what exists
-  (`app/domain/model_registry.py`? the conversation/session layer? `docs/architecture-decisions.md`?),
+  (`app/domain/model_registry.py`? the conversation/session layer? `docs/adr/`?),
   what's missing, and what's implicit-but-undocumented. Not a redesign — a mapping exercise, to
   turn a passive read into a working audit.
 
@@ -515,7 +516,7 @@ comes later, with or after #17.
   ✅ Shipped 2026-09-23.** All three items below landed, not just the frontend-gate minimum:
   the consent screen (`frontend/components/ConsentScreen.tsx`, wired into
   `frontend/app/page.tsx`) using the disclosure copy verbatim; a `consent_records` table
-  (`app/infra/persistence/models.py::ConsentRecord`, `app/infra/persistence/repo_consent.py`)
+  (`app/identity/infra/models.py::ConsentRecord`, `app/identity/infra/repo_consent.py`)
   recording consent timestamped and keyed to `user_id` via `GET`/`POST /u/{user_id}/consent`;
   and server-side enforcement (`require_consent` dependency in `app/api/routes.py`, wired into
   all three conversation-creation routes) rejecting any `user_id` with no recorded consent
@@ -643,10 +644,10 @@ comes later, with or after #17.
 - Admin panel, conversation download, multi-user/user-switching, and "Start next session"
   continuation were not exercised in the 2026-08-03 smoke test — worth a follow-up pass.
 - `course-session-core` (the lesson's Core moment) interaction-quality regression —
-  **✅ Shipped 2026-09-17** (`docs/socratic-tutor-plan.md` Step 1): short ask→answer→
+  **✅ Shipped 2026-09-17**: short ask→answer→
   acknowledge-and-extend exchanges (avg 297→47 words/turn on gpt-4.1), plus a dynamic
   objective-guard min-turns and a softened, continuable closure
-  (`app/learning/closure_continuation.py`). Live-dogfooded 2026-09-17, quality confirmed good
+  (`app/learning/domain/closure_continuation.py`). Live-dogfooded 2026-09-17, quality confirmed good
   without any model-tier change. See `docs/tutor-behavior-checklist.md` for the behavior spec
   this should be checked against on future prompt/model changes.
 - `course-session-init` (the lesson's opening message) was overwhelming — the full per-module
@@ -670,7 +671,7 @@ comes later, with or after #17.
   the outline, having silently skipped session length. This is also what the
   "`course-session-init` doesn't pick up the desired session length" report from earlier the
   same day actually was — the question was never asked, not mis-parsed. Reproduced exactly
-  from Mika's shared transcript. Fix: `app/learning/framing_answer_check.py` (new, cheap-model
+  from Mika's shared transcript. Fix: `app/learning/domain/framing_answer_check.py` (new, cheap-model
   YES/NO check, same shape as the session-length/closure-continuation extractors) runs after
   each framing turn; on NO, bumps a new per-conversation `framing_turns_required` counter
   (`conversations.framing_turns_required`, migration in `app/infra/migrations.py`) so the flow
@@ -688,7 +689,7 @@ comes later, with or after #17.
 - `course-session-closure` (the lesson's Closure moment) — **✅ Shipped 2026-09-17** alongside the
   `course-session-core` rewrite above: closure is now a suggestion rather than a cutoff (learner
   saying "let's keep going" resumes core instead of getting stuck in a repeating wrap-up), see
-  `app/learning/closure_continuation.py`.
+  `app/learning/domain/closure_continuation.py`.
 - **`GET /prompts` (list) stays unauthenticated** — accepted residual gap from Piece C's admin
   auth (2026-09-16). Originally blocked on `frontend/components/chat/PromptSelector.tsx` (the
   learner-facing persona dropdown) depending on it — **that dropdown is gone as of 2026-09-17**
@@ -711,7 +712,7 @@ comes later, with or after #17.
 
 ### Testing harness gaps (surfaced 2026-08-07)
 
-`docs/architecture-decisions.md` §4 splits prompt-behavior testing into B(i) recorded/golden
+ADR 0002 (`docs/adr/0002-code-owns-session-state.md`) splits prompt-behavior testing into B(i) recorded/golden
 replay and B(ii) live smoke harness. Only B(ii) is built, and it doesn't cover everything the
 strategy implies it should:
 
@@ -729,11 +730,20 @@ strategy implies it should:
   on *shape*, not content quality (per §4). `docs/tutor-behavior-checklist.md` is a manual spec to
   check future prompt/model changes against, not an automated regression gate — a fixed regression
   could still silently reappear with nothing catching it automatically.
-- **No automated UI layer.** `docs/qa-test-suite.md` is the only check that renders the UI, and it
-  runs by hand or through Chrome MCP: slow, token-heavy, non-deterministic. See the Playwright
-  track below.
+- **The automated UI layer stops at course setup.** `make e2e` covers it since 2026-12-18. For the
+  learning session, `docs/qa-test-suite.md` is the only check that renders the UI, and it runs by
+  hand or through Chrome MCP: slow, token-heavy, non-deterministic. See the Playwright track below.
 
-### Playwright browser E2E, in two tiers (proposed 2026-10-29, priority: medium) — 🔴 Open
+### Playwright browser E2E, in two tiers (proposed 2026-10-29, priority: medium) — 🟡 Tier 1 covers course setup (2026-12-18); the rest is open
+
+**Done (#101):** steps 1, 2 and 4 below for Tier 1, and the course-setup half of step 3. `make e2e`
+runs `frontend/e2e/course-setup.spec.ts` at desktop and phone size against the production frontend
+and the real API, with a fake LLM (`app/infra/llm_fake.py`) that answers from `e2e/replies/`. The
+app refuses to start with it on Fly. The phone size is a Pixel 7, not the iPhone proposed below:
+Playwright's iPhone profiles use WebKit, a second browser engine to keep stable.
+
+**Still open:** the first learning session (QA Test 2), recording real responses to replay, and all
+of Tier 2. What the spec leaves to a manual run is listed in `docs/qa-test-suite.md`.
 
 Turn `docs/qa-test-suite.md` into scripted Playwright specs. The browser isn't the bottleneck,
 the LLM is: porting the QA suite as-is, real model included, would stay slow and flaky. So split
@@ -860,7 +870,7 @@ frontier-tier reasoning quality — unverified either way as of this writing.
 `scripts/compare_outline_models.py` ran a head-to-head across 8 profiles (3 software-adjacent +
 5 deliberately wider-spread: nurse, bakery owner, teacher, designer, financial analyst) — Luna
 was 12–24x faster on every profile with no observed quality regression (full results and the
-decision itself logged in `docs/architecture-decisions.md` §5, not duplicated here). Switched
+decision itself logged in `docs/model-decisions.md` Test 1, not duplicated here). Switched
 `prompts/course-outline-proposal.md`'s `model:` field and `app/settings.py`'s `wrap_up_model`
 default (which had silently drifted to `gpt-5.4-mini` since an unrelated commit 3 months ago —
 `CLAUDE.md`/`.env.example` were stale and now corrected too) to `gpt-5.6-luna`. Verified: full

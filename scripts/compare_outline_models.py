@@ -47,6 +47,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_compare_results import ResultsLog, read_prompts  # noqa: E402
@@ -79,7 +80,7 @@ DEFAULT_MODELS = ["gpt-5.4-pro", "gpt-5.6-luna"]
 # motivation, session length) in the order prompts/user-profile-collection.md asks
 # them. Deliberately varied industry/goal/technical-level so the comparison isn't
 # tuned to one course shape.
-PROFILES = [
+PROFILES: list[dict[str, Any]] = [
     {
         "label": "backend-engineer-pandas",
         "answers": [
@@ -112,7 +113,7 @@ PROFILES = [
     },
     # --- Round 2 (2026-08-07): wider topic spread — healthcare, small business, education,
     # creative/design, finance — deliberately outside the software-engineering cluster round 1
-    # leaned on, per docs/architecture-decisions.md §5.
+    # leaned on, per docs/model-decisions.md Test 1.
     {
         "label": "nurse-research-statistics",
         "answers": [
@@ -203,7 +204,7 @@ def _post_sse(url: str, body: dict, timeout: int = 180) -> dict:
 def run_profile(base: str, db: str, profile: dict, model: str) -> dict:
     """Drive one setup conversation through all 4 framing turns; the 4th turn's
     model_slug is the candidate under test, which is exactly the turn that flips
-    to the course-outline-proposal prompt (app/learning/setup_flow.py FRAMING_TURNS)."""
+    to the course-outline-proposal prompt (app/learning/domain/setup_flow.py FRAMING_TURNS)."""
     uid = f"outline-eval-{int(time.time())}-{uuid.uuid4().hex[:8]}"
     cid: str | None = None
     try:
@@ -246,7 +247,7 @@ def run_profile(base: str, db: str, profile: dict, model: str) -> dict:
                 pass
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0915  # #95
     ap = argparse.ArgumentParser(description="Compare candidate models on course-outline-proposal.")
     ap.add_argument("--base-url", default="http://localhost:8000")
     ap.add_argument(

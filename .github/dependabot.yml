@@ -45,3 +45,7 @@ updates:
       frontend:
         patterns: ["*"]
         update-types: [minor, patch]
+    # The types follow the runtime, which is Node 22 (node:22-alpine).
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

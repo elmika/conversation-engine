@@ -33,6 +33,7 @@ function yamlValue(v: string | number | null | undefined): string {
 }
 
 /** Build the Markdown document for a conversation. Pure — no DOM access. */
+// eslint-disable-next-line complexity -- #129
 export function conversationToMarkdown(
   data: ConversationExport,
   exportedAt: string = new Date().toISOString(),

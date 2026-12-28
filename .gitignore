@@ -21,3 +21,9 @@ docs/deploy-plan.md
 docs/pilot-readiness-build-plan.md
 docs/socratic-tutor-plan.md
 docs/diagrams/
+
+# Browser test report and traces (make e2e)
+e2e-output/
+
+# mutmut working copy (make mutation)
+mutants/

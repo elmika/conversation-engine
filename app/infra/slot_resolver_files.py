@@ -1,8 +1,8 @@
-"""File-based SlotResolver adapter — Layer 1b default.
+"""File-based SlotResolver adapter — Chat's default.
 
 Reads sections/<tag>/<user_id>.md from a base directory. Shipped as part of
-Layer 1b so the prompt templating engine works standalone without any upper
-layer bound. Layer 2 swaps this out with a DB-backed adapter when active.
+Chat so the prompt templating engine works standalone without any higher
+layer bound. Learning may swap this out with a DB-backed adapter.
 """
 
 from pathlib import Path

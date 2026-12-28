@@ -1,0 +1,55 @@
+# The browser-test stack. Run it with `make e2e` (scripts/e2e.sh), which also cleans up.
+#
+# Standalone on purpose, not an override of docker-compose.yml: an override would inherit .env
+# (real API keys) and the ./data and ./sections mounts (real learner data). Nothing here is
+# published on the host, so it can run next to `make up`. The database and section files live
+# in the api container and vanish with it.
+
+name: skillforge-e2e
+
+services:
+
+  api:
+    build:
+      context: .
+      target: prod
+    environment:
+      LLM_ADAPTER: fake
+      LLM_FAKE_REPLIES_DIR: /e2e/replies
+    volumes:
+      - ./e2e/replies:/e2e/replies:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The production build: `next dev` compiles each route on first hit and logs dev-only noise.
+  frontend:
+    build:
+      context: ./frontend
+      target: runner
+    environment:
+      FASTAPI_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Through the BFF route, so healthy means the frontend reaches the API too.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.e2e
+    # Share the frontend's network so the browser opens http://localhost:3000. crypto.randomUUID
+    # (lib/user-id.ts) only exists on https or localhost, so http://frontend:3000 would fail.
+    network_mode: "service:frontend"
+    depends_on:
+      frontend:
+        condition: service_healthy
+    init: true
+    shm_size: 1gb # Chromium crashes on Docker's default 64 MB

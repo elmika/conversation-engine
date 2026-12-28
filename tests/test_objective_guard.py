@@ -3,8 +3,10 @@
 In-memory repo + fakes, no network.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -13,12 +15,9 @@ from app.application.services import ConversationService
 from app.infra.persistence.db import Base
 from app.infra.persistence.models import Conversation, Message, Run  # noqa: F401 - register models
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
-from app.learning.objective_guard import (
-    OBJECTIVE_GUARD_MIN_TURNS,
-    objective_guard_min_turns,
-    parse_objective_result,
-)
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.domain.objective_guard import parse_objective_result
+from app.learning.domain.session import OBJECTIVE_GUARD_MIN_TURNS, objective_guard_min_turns
 
 TEST_USER = "test-user"
 CID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
@@ -128,15 +127,46 @@ def _objective_met(uow_factory) -> bool:
 def test_guard_latches_objective_when_yes(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is True
     assert len(llm.calls) == 1
+
+
+def test_guard_asks_the_pinned_model_over_the_recent_transcript(uow_factory, monkeypatch):
+    # ADR 0004: the guard runs on its prompt's recorded model. It sees the last 12
+    # messages, and its {{time:*}} tags are anchored to when the Session started.
+    monkeypatch.setitem(
+        _PROMPTS["lesson-objective-complete"],
+        "system_prompt",
+        "GUARD since {{time:conversation-start}}",
+    )
+    _seed(uow_factory, user_turns=8)  # 17 messages: more than the guard's window
+    started = datetime.now(timezone.utc) - timedelta(minutes=2)  # still in Core of 8 min
+    with uow_factory() as uow:
+        uow._session.execute(
+            text("UPDATE conversations SET created_at = :t WHERE id = :id"),
+            {"t": started.replace(tzinfo=None), "id": CID},
+        )
+        uow.commit()
+        all_messages = uow.repo.get_messages(CID, TEST_USER)
+    llm = RecordingLLM("YES")
+
+    _service(uow_factory, llm).after_turn(CID)
+
+    assert llm.calls == [
+        (
+            f"GUARD since {started:%Y-%m-%d %H:%M} UTC",
+            all_messages[-12:],
+            "gpt-5.4-nano",
+        )
+    ]
+    assert all_messages[-12:] != all_messages  # the window really cuts the transcript
 
 
 def test_guard_no_keeps_objective_unmet(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS)
     llm = RecordingLLM("NO")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is False
     assert len(llm.calls) == 1
 
@@ -144,7 +174,7 @@ def test_guard_no_keeps_objective_unmet(uow_factory):
 def test_guard_skipped_before_min_turns(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS - 1)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert _objective_met(uow_factory) is False
     assert llm.calls == []  # too early — no guard call
 
@@ -152,7 +182,7 @@ def test_guard_skipped_before_min_turns(uow_factory):
 def test_guard_skipped_for_non_lesson_conversation(uow_factory):
     _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS, session_length=None)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(CID)
+    _service(uow_factory, llm).after_turn(CID)
     assert llm.calls == []
 
 
@@ -189,7 +219,7 @@ def test_guard_skipped_before_scaled_min_turns_on_longer_session(uow_factory):
     cid = "1a1a1a1a-1111-4111-8111-111111111111"
     _seed_with_id(uow_factory, cid, user_turns=OBJECTIVE_GUARD_MIN_TURNS, session_length=30)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(cid)
+    _service(uow_factory, llm).after_turn(cid)
     assert llm.calls == []
 
 
@@ -197,7 +227,25 @@ def test_guard_fires_once_scaled_min_turns_reached_on_longer_session(uow_factory
     cid = "2b2b2b2b-2222-4222-8222-222222222222"
     _seed_with_id(uow_factory, cid, user_turns=15, session_length=30)
     llm = RecordingLLM("YES")
-    _service(uow_factory, llm).maybe_flag_objective_complete(cid)
+    _service(uow_factory, llm).after_turn(cid)
     assert len(llm.calls) == 1
     with uow_factory() as uow:
         assert uow.repo.get_conversation(cid, TEST_USER)["objective_met"] is True
+
+
+def test_objective_met_still_counts_if_time_runs_out_during_the_model_call(
+    uow_factory, monkeypatch
+):
+    _seed(uow_factory, user_turns=OBJECTIVE_GUARD_MIN_TURNS)
+    now = [datetime.now(timezone.utc)]
+    monkeypatch.setattr(LearningFlowOrchestrator, "_now", staticmethod(lambda: now[0]))
+
+    class SlowLLM(RecordingLLM):
+        def complete(self, instructions, messages, model=None) -> LLMResult:
+            now[0] += timedelta(hours=1)  # well past the 8-minute session
+            return super().complete(instructions, messages, model)
+
+    llm = SlowLLM("YES")
+    _service(uow_factory, llm).after_turn(CID)
+    assert len(llm.calls) == 1
+    assert _objective_met(uow_factory) is True

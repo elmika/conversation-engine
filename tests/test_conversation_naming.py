@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from app.application.ports import LLMResult
 from app.main import app as main_app
-from tests.conftest import TEST_USER
+from tests.support import TEST_USER
 
 
 def _make_llm_result(text: str = "Reply") -> LLMResult:

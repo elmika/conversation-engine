@@ -9,13 +9,12 @@ from typing import Any, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.dependencies import get_settings, require_available_tutor, require_consent
 from app.api.schemas import (
     AdminConversationRequest,
     AdminConversationResponse,
     AdminInitSessionRequest,
     CompleteSetupResponse,
-    ConsentRecordResponse,
-    ConsentStatusResponse,
     ConversationListResponse,
     ConversationRenameRequest,
     ConversationRequest,
@@ -45,16 +44,15 @@ from app.domain.pricing import estimate_cost_usd
 from app.domain.prompt_template import PromptTemplateError, validate_template
 from app.domain.usage_ceiling import CapExceeded, cap_message
 from app.infra.persistence.db import get_session
-from app.infra.persistence.repo_consent import SQLAlchemyConsentRepo
 from app.infra.persistence.repo_prompt import SQLAlchemyPromptRepo
 from app.infra.persistence.unit_of_work import SQLAlchemyUnitOfWork
 from app.infra.slot_resolver_files import FileSlotResolver
-from app.learning.flow_orchestrator import LearningFlowOrchestrator
-from app.learning.progress_synthesis import synthesise_progress
-from app.learning.session_summary import build_session_summary
-from app.learning.setup_completion import SetupCompletionError, complete_setup
-from app.learning.setup_flow import FRAMING_TURNS, SetupPhase, setup_phase_for_turn
-from app.learning.summary_snapshot import load_summary_snapshot, save_summary_snapshot
+from app.learning.application.flow_orchestrator import LearningFlowOrchestrator
+from app.learning.application.progress_synthesis import synthesise_progress
+from app.learning.application.session_summary import build_session_summary
+from app.learning.application.setup_completion import SetupCompletionError, complete_setup
+from app.learning.domain.setup_flow import FRAMING_TURNS, SetupPhase, setup_phase_for_turn
+from app.learning.infra.summary_snapshot import load_summary_snapshot, save_summary_snapshot
 from app.settings import Settings
 
 # Root router — healthz, models, prompts (no user prefix).
@@ -62,11 +60,6 @@ router = APIRouter()
 
 # User-scoped router — all conversation routes live under /u/{user_id}.
 user_router = APIRouter(prefix="/u/{user_id}")
-
-
-def get_settings(request: Request) -> Settings:
-    """Provide settings from app.state (injected in main lifespan)."""
-    return request.app.state.settings
 
 
 def get_llm(request: Request) -> LLMPort:
@@ -112,27 +105,6 @@ def get_uow_factory(db=Depends(get_session)):
 def get_prompt_repo(db=Depends(get_session)) -> PromptRepo:
     """Provide a PromptRepo for the current request session."""
     return SQLAlchemyPromptRepo(db)
-
-
-def get_consent_repo(db=Depends(get_session)) -> SQLAlchemyConsentRepo:
-    """Provide a consent repo for the current request session."""
-    return SQLAlchemyConsentRepo(db)
-
-
-def require_consent(
-    user_id: str, consent_repo: SQLAlchemyConsentRepo = Depends(get_consent_repo)
-) -> None:
-    """Gate conversation-creation routes behind a recorded consent record.
-
-    Defense in depth against the frontend gate being bypassed (e.g. a direct
-    API call) — the UI is expected to have already recorded consent via
-    POST /u/{user_id}/consent before ever reaching one of these routes.
-    """
-    if not consent_repo.has_consented(user_id):
-        raise HTTPException(
-            status_code=403,
-            detail="Consent required before starting a conversation",
-        )
 
 
 def get_preview_service(
@@ -237,59 +209,12 @@ async def list_models_endpoint() -> ModelsResponse:
 # ── User-scoped routes (/u/{user_id}/...) ────────────────────────────────────
 
 
-@user_router.get("/status")
-async def get_user_status(
-    user_id: str,
-    settings: Settings = Depends(get_settings),
-) -> dict:
-    """Return whether a learner profile exists for this user_id.
-
-    Response: {"has_profile": bool}
-    Frontend uses this to route new users to the setup flow.
-    """
-    resolver = FileSlotResolver(settings.sections_dir, user_id)
-    has_profile = await asyncio.to_thread(resolver.exists, "user")
-    return {"has_profile": has_profile}
-
-
-@user_router.get("/consent", response_model=ConsentStatusResponse)
-async def get_consent_status(
-    user_id: str,
-    consent_repo: SQLAlchemyConsentRepo = Depends(get_consent_repo),
-) -> ConsentStatusResponse:
-    """Return whether this learner has a recorded consent record.
-
-    Checked before the frontend's root redirect — a fresh UUID has never
-    consented, so the frontend shows the consent screen; a returning UUID with
-    a record skips straight to chat.
-    """
-    consented_at = await asyncio.to_thread(consent_repo.get_consented_at, user_id)
-    return ConsentStatusResponse(consented=consented_at is not None, consented_at=consented_at)
-
-
-@user_router.post("/consent", response_model=ConsentRecordResponse)
-async def record_consent(
-    user_id: str,
-    db=Depends(get_session),
-    consent_repo: SQLAlchemyConsentRepo = Depends(get_consent_repo),
-) -> ConsentRecordResponse:
-    """Record that this learner has agreed to the consent disclosure.
-
-    Idempotent: re-posting for an already-consented user_id is a no-op that
-    returns the original timestamp, not a new one.
-    """
-    await asyncio.to_thread(consent_repo.record, user_id)
-    await asyncio.to_thread(db.commit)
-    consented_at = await asyncio.to_thread(consent_repo.get_consented_at, user_id)
-    assert consented_at is not None  # just recorded (or already existed)
-    return ConsentRecordResponse(consented_at=consented_at)
-
-
 @user_router.post(
     "/conversations/stream",
     name="create_conversation_stream",
+    dependencies=[Depends(require_available_tutor)],
 )
-async def create_conversation_stream(
+async def create_conversation_stream(  # noqa: C901  # #67
     body: ConversationRequest,
     settings: Settings = Depends(get_settings),
     service: ConversationService = Depends(get_conversation_service),
@@ -306,7 +231,7 @@ async def create_conversation_stream(
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
     _check_input_length(messages, settings.max_input_chars)
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -405,8 +330,9 @@ async def create_conversation_stream(
 @user_router.post(
     "/conversations/init-stream",
     name="init_session_stream",
+    dependencies=[Depends(require_available_tutor)],
 )
-async def init_session_stream(
+async def init_session_stream(  # noqa: C901, PLR0915  # #67
     user_id: str,
     body: InitSessionRequest = Body(default_factory=InitSessionRequest),
     service: ConversationService = Depends(get_conversation_service),
@@ -431,12 +357,12 @@ async def init_session_stream(
     resolver = FileSlotResolver(settings.sections_dir, user_id)
     has_profile = await asyncio.to_thread(resolver.exists, "user")
     requested_slug = "course-session-init" if has_profile else "user-profile-collection"
-    # Resolve conversation name from course content (L2 concern, lives here until L2 layer exists).
+    # Resolve conversation name from course content (a Learning concern, still at the edge).
     # Skip for setup conversations — the user has no course file yet.
     course_content = resolver.resolve("course") if has_profile else None
     conv_name = _parse_md_h1(course_content) if course_content else None
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -539,7 +465,12 @@ async def init_session_stream(
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
-@user_router.post("/conversations", name="create_conversation", response_model=ConversationResponse)
+@user_router.post(
+    "/conversations",
+    name="create_conversation",
+    response_model=ConversationResponse,
+    dependencies=[Depends(require_available_tutor)],
+)
 async def create_conversation(
     body: ConversationRequest,
     settings: Settings = Depends(get_settings),
@@ -647,7 +578,7 @@ async def append_conversation_turn(
     "/conversations/{conversation_id}/stream",
     name="append_conversation_turn_stream",
 )
-async def append_conversation_turn_stream(
+async def append_conversation_turn_stream(  # noqa: C901, PLR0915  # #67
     conversation_id: str,
     body: ConversationRequest,
     settings: Settings = Depends(get_settings),
@@ -664,7 +595,7 @@ async def append_conversation_turn_stream(
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
     _check_input_length(messages, settings.max_input_chars)
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -735,14 +666,8 @@ async def append_conversation_turn_stream(
                     }
                     yield _sse_event("done", done_payload)
 
-            # After the reply has streamed (no added latency for the learner), run the
-            # post-turn lesson guards. Both are best-effort and never raise: capture an
-            # in-chat session-length change, and judge whether the module's objective is
-            # met (latching closure for the next turn).
-            await asyncio.to_thread(service.maybe_update_session_length, conv_id)
-            await asyncio.to_thread(service.maybe_flag_objective_complete, conv_id)
-            await asyncio.to_thread(service.maybe_resume_from_closure, conv_id)
-            await asyncio.to_thread(service.maybe_extend_framing_turns, conv_id)
+            # The reply has already streamed, so this adds no latency for the learner.
+            await asyncio.to_thread(service.after_turn, conv_id)
         except CapExceeded as exc:
             yield _sse_event(
                 "done", {"error": {"type": "usage_cap_exceeded", "message": cap_message(exc.scope)}}
@@ -768,7 +693,7 @@ async def append_conversation_turn_stream(
     "/conversations/{conversation_id}/rewind/stream",
     name="rewind_conversation_stream",
 )
-async def rewind_conversation_stream(
+async def rewind_conversation_stream(  # noqa: C901  # #67
     conversation_id: str,
     body: ConversationRewindRequest,
     settings: Settings = Depends(get_settings),
@@ -786,7 +711,7 @@ async def rewind_conversation_stream(
       - done: final assistant message
     """
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _rewind_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -987,7 +912,7 @@ async def get_conversation_messages(
     "/conversations/{conversation_id}/end-session",
     response_model=EndSessionResponse,
 )
-async def end_session(
+async def end_session(  # noqa: PLR0913  # #93
     user_id: str,
     conversation_id: str,
     service: ConversationService = Depends(get_conversation_service),
@@ -1037,7 +962,7 @@ async def end_session(
     "/conversations/{conversation_id}/complete-setup",
     response_model=CompleteSetupResponse,
 )
-async def complete_setup_route(
+async def complete_setup_route(  # noqa: PLR0913  # #93
     user_id: str,
     conversation_id: str,
     service: ConversationService = Depends(get_conversation_service),
@@ -1337,7 +1262,7 @@ async def admin_create_conversation(
 
 
 @admin_user_router.post("/conversations/init-stream", name="admin_init_session_stream")
-async def admin_init_session_stream(
+async def admin_init_session_stream(  # noqa: C901  # #67
     user_id: str,
     body: AdminInitSessionRequest = Body(default_factory=AdminInitSessionRequest),
     service: ConversationService = Depends(get_conversation_service),
@@ -1358,7 +1283,7 @@ async def admin_init_session_stream(
     course_content = FileSlotResolver(settings.sections_dir, user_id).resolve("course")
     conv_name = _parse_md_h1(course_content) if course_content else None
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -1503,7 +1428,7 @@ async def admin_append_conversation_turn(
 @admin_user_router.post(
     "/conversations/{conversation_id}/stream", name="admin_append_conversation_turn_stream"
 )
-async def admin_append_conversation_turn_stream(
+async def admin_append_conversation_turn_stream(  # noqa: C901, PLR0915  # #67
     conversation_id: str,
     user_id: str,
     body: AdminConversationRequest,
@@ -1514,7 +1439,7 @@ async def admin_append_conversation_turn_stream(
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
     _check_input_length(messages, settings.max_input_chars)
 
-    async def event_generator() -> AsyncIterator[str]:
+    async def event_generator() -> AsyncIterator[str]:  # noqa: C901  # #67
         try:
 
             def _stream_setup() -> tuple[str, Any, str, str, UnitOfWork]:
@@ -1651,11 +1576,11 @@ async def update_prompt(
     await asyncio.to_thread(db.commit)
     row = await asyncio.to_thread(prompt_repo.get_prompt, slug)
     return PromptSchema(
-        slug=row["slug"],
-        name=row["name"],
-        system_prompt=row["system_prompt"],
-        model=row.get("model"),
-        is_active=row.get("is_active", True),
+        slug=row["slug"],  # type: ignore[index]  # #147
+        name=row["name"],  # type: ignore[index]  # #147
+        system_prompt=row["system_prompt"],  # type: ignore[index]  # #147
+        model=row.get("model"),  # type: ignore[union-attr]  # #147
+        is_active=row.get("is_active", True),  # type: ignore[union-attr]  # #147
     )
 
 
@@ -1673,11 +1598,11 @@ async def disable_prompt(
     await asyncio.to_thread(db.commit)
     row = await asyncio.to_thread(prompt_repo.get_prompt, slug)
     return PromptSchema(
-        slug=row["slug"],
-        name=row["name"],
-        system_prompt=row["system_prompt"],
-        model=row.get("model"),
-        is_active=row.get("is_active", False),
+        slug=row["slug"],  # type: ignore[index]  # #147
+        name=row["name"],  # type: ignore[index]  # #147
+        system_prompt=row["system_prompt"],  # type: ignore[index]  # #147
+        model=row.get("model"),  # type: ignore[union-attr]  # #147
+        is_active=row.get("is_active", False),  # type: ignore[union-attr]  # #147
     )
 
 
@@ -1695,11 +1620,11 @@ async def enable_prompt(
     await asyncio.to_thread(db.commit)
     row = await asyncio.to_thread(prompt_repo.get_prompt, slug)
     return PromptSchema(
-        slug=row["slug"],
-        name=row["name"],
-        system_prompt=row["system_prompt"],
-        model=row.get("model"),
-        is_active=row.get("is_active", True),
+        slug=row["slug"],  # type: ignore[index]  # #147
+        name=row["name"],  # type: ignore[index]  # #147
+        system_prompt=row["system_prompt"],  # type: ignore[index]  # #147
+        model=row.get("model"),  # type: ignore[union-attr]  # #147
+        is_active=row.get("is_active", True),  # type: ignore[union-attr]  # #147
     )
 
 
