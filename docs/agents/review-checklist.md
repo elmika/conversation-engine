@@ -15,6 +15,12 @@ Read this when you review a pull request in this repo. It is how a Tier 2 review
      backing up a rule the domain already holds;
    - in the frontend: see below.
 
+   A rule with two homes is **must fix**: the same rule, or a value derived from the same facts,
+   computed in two places (domain and application, backend and frontend). The two can disagree. When
+   the diff adds a domain type that holds the facts an existing function derives a rule from, the rule
+   moves into that type: leaving it outside is **must fix**, even if the diff doesn't touch that
+   function.
+
    The shapes to compare against are in [reference-use-case.md](../reference-use-case.md).
 2. **Two requests at once.** For each write, say what each caller gets back when two arrive
    together: the status and the body, for the winner and for the loser. "No duplicate is created"
@@ -27,12 +33,20 @@ Read this when you review a pull request in this repo. It is how a Tier 2 review
    report the tests that went red, and name each targeted test that stayed green: that is a finding.
 4. **"Found clean" needs proof.** Report a part as clean only if you tested or traced it, and say
    how: the command and its output, or the call path from the route to the database.
+5. **One port, one place that picks the engine.** When the glossary says every Tutor Engine (or every
+   item of another family) exposes a concept the diff touches, find the one port that names that
+   concept and the one place that picks the engine. A missing port, a branch on the engine anywhere
+   else, or a caller that skips that place and reads one engine's data directly is **must fix**.
 
 ## PRs that touch `frontend/`
 
 Does the PR put a business rule in React that the backend doesn't enforce? Say which rule, and
 which backend call would accept what the UI refuses. A rule in the UI on top of the same rule in the
 backend is fine. A rule only in the UI is a finding.
+
+Does React work out, from other fields, a value the backend decides or could send (a status, a flag)?
+That is a rule with two homes, not a rule on top of the backend's: **must fix**, unless the PR says
+why.
 
 ## What you report
 

@@ -21,6 +21,14 @@ For a check that a test runs, plant the fault in a copy instead of a commit:
 5. For an intermittent fault, measure the red rate first. Then run the fixed side until that many
    greens in a row would be under 5% likely by luck: 14 runs at a 20% red rate.
 
+## A review rule
+
+For a rule in [review-checklist.md](review-checklist.md) that a reviewer applies by reading:
+
+1. Give a fresh session the diff, the checklist and the issue body without its comments, which may
+   name the misses. The rule is proven when each planted miss is marked **must fix**.
+2. Then give a fresh session a clean diff, which must bring no must-fix from that rule.
+
 ## Steps
 
 1. **Plant.** One violation per check, in throwaway files (a `_planted.py` under `app`, a long
